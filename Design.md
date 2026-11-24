@@ -1438,9 +1438,7 @@ stub. *Why:* a hackathon requirement.
 - **Billing:** a billing account with a bank card is required, and promo codes give credits
   ([billing](https://docs.tokenfactory.nebius.com/other-capabilities/billing-new.md)). Deprecation
   notices exist for November and December 2026, so the demo models must be checked against them.
-- **Checked 2026-11-24:** the API key in the operator's Pi and agentbench configs returns
-  `401 "Couldn't authenticate"` on both the global and the `us-north1` endpoints. A new key is needed
-  before the hackathon (dealer#56).
+- A working API key is needed before the hackathon (dealer#56).
 
 **Proposals applied to the v0.5 backlog** (D92–D98, awaiting the operator's confirmation):
 1. **The external DECK server in v0.5 (D92):**
@@ -1762,7 +1760,7 @@ citation stands (only its wording was clarified).
 
 **Round 14 re-plan (2026-11-24): Nebius Token Factory** (§13.1, D91–D98):
 - **New issues:**
-  - dealer#56, pre-work outside the 6 hours: a new key (the old one returns `401`), the demo models,
+  - dealer#56, pre-work outside the 6 hours: a working key, the demo models,
     and a streaming smoke test;
   - musts dealer#57 (catalogue and leases) and dealer#58 (streaming passthrough with usage);
   - shoulds dealer#59 (spend cap), dealer#60 (live catalogue from `verbose`) and dealer#34 (a real Pi
