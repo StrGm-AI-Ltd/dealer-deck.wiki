@@ -120,7 +120,8 @@ these meanings apply:
 | **DEALER** | The router. Older text calls it "the manager", "the model provider manager" or "the router" |
 | **DECK** | The set of LLM servers DEALER federates (D26) |
 | **LLM server** (DECK server) | One server implementing the unified interface. The **local** implementation owns hardware; the **external** one fronts cloud APIs. Older text sometimes says "provider" for this |
-| **Cloud vendor** | A company behind an external API (OpenAI, Anthropic, Google), reached only through the external LLM server |
+| **Cloud vendor** | A company behind an external API (OpenAI, Anthropic, Google, Nebius), reached only through the external LLM server |
+| **Nebius Token Factory** | Nebius's serverless inference service for open models, with an OpenAI-compatible API. The first cloud vendor behind the external LLM server, real from v0.5 (D91, §13.1) |
 | **Model** | The weights and their name only, e.g. `Qwen3.6-35B-A3B` |
 | **Profile** (serving profile) | Model + quant + engine + topology + context size, with its attributes. The catalogue unit (D17) |
 | **Model card** | An LLM server's enriched record for a model and its profiles (D61): ACE results pre-seeded in v1 (D66), static power values (D62) |
@@ -137,7 +138,7 @@ these meanings apply:
 |---|---|---|
 | **Local model server** | The hardware: power, Wake-on-LAN, standby, and the BC-250 configuration. Offers **many models through one OpenAI-compatible endpoint**, and configures the hardware under the hood for whichever model is requested (§5). | Serves the manager, and ACE directly; publishes a capacity-aware catalogue with per-model cost, speed and limitations. |
 | **DEALER** (the router) | Client registry with priorities, dynamic model catalogue and virtual models, routing (explicit and `auto`), session stickiness, leases, the request queue. | Clients in front; **a list of LLM servers** behind, local and external, all through one unified interface (D26). Reads quality data from the servers' model cards: ACE results pre-seeded in v1 (D66), live ACE MCP in v2. |
-| **External LLM server** (DECK) | Access to cloud vendors through OpenAI-compatible endpoints (D86), with rate limits and spend caps (D24). | Serves DEALER. Publishes model cards (D54, D61). |
+| **External LLM server** (DECK) | Access to cloud vendors through OpenAI-compatible endpoints (D86), with rate limits and spend caps (D24). The first vendor, real from v0.5, is Nebius Token Factory (D91, §13.1). | Serves DEALER. Publishes model cards (D54, D61). |
 | **Clients** (Pi, software factory) | The actual work. | The manager only. |
 
 > [!NOTE]
@@ -1005,12 +1006,13 @@ Chosen: **(B)** (D88).
 | 12 | Retries, fallbacks and budget fallback | **Decided:** the two fallbacks (round 7), now subject to the per-client external-routing setting (D79). The details are deferred to implementation (D52) |
 | 13 | Observability and spend dashboards (§8.2, item 6) | **Decided 2026-11-24: in v1** (D55) |
 | 14 | Response caching and guardrails | **Decided 2026-11-24: not in v1, planned for later** (§10) |
-| 15 | Release scoping: v0.5 / v1 / v2 / later | **v0.5 decided:** 6 hours of hackathon work on a DECK stub (D73, D83); the cut is in §13. **v1 and later still proposed**, awaiting confirmation |
+| 15 | Release scoping: v0.5 / v1 / v2 / later | **v0.5 decided:** 6 hours of hackathon work (D73): a local DECK stub (D83) and, since round 14, a real external DECK server on Nebius Token Factory (D91). The cut is in §13.0–§13.1. **v1 and later still proposed**, awaiting confirmation |
 | 16 | The review's HIGH findings (§15) | **Decided (rounds 12–13):** SA1 (D74), SA2 (D75), SA3 (D76, D84), SA4 (D88), SA5 (D77), SA6 (D78), SA8 (D79), SA11 (D83), AI1/AI4/AI9 (corrections), AI2 (D80), AI3 (D81), AI5 (D82), CC1/CC2 (consistency pass, §0). Open: the remaining MEDIUM/LOW items (SA7, SA9, SA10, AI6–AI8, AI10) |
 | 17 | Equal priorities contending for one profile | **Decided 2026-11-24: time-slice** (D84), through the contended-lease reclaim rule (D76) |
 | 18 | Does the eviction budget give way to priority ≥ 90? | **Decided 2026-11-24 (D88):** yes. Priority ≥ 90 overrides the eviction budget (option B, §5.5) |
 | 19 | API dialect for cloud vendors | **Decided 2026-11-24:** OpenAI-compatible between DEALER and the external server (D86), with native adapters inside the external server where needed, Anthropic first (D89). v1 can start OpenAI-compatible only |
 | 20 | v0.5 tech stack | **Decided 2026-11-24 (D90): Java 21 / Spring Boot 3** |
+| 21 | Hackathon requirement: Nebius Token Factory | **Decided 2026-11-24 (D91):** Nebius Token Factory is a provider behind the external DECK server, real in v0.5. **The implementation (D92–D98) is proposed:** applied to the backlog, awaiting the operator's confirmation (§13.1) |
 
 **LATER:** the software-factory idea, which will become a second client. **Naming:** decided, DEALER + DECK (D65).
 
@@ -1222,6 +1224,14 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D88 | 2026-11-24 / 13 | Priority ≥ 90 overrides the eviction budget (option B) | **operator:** "priority overrides the eviction budget". The threshold is recorded as ≥ 90, since a blanket override would make the budget a no-op (only higher priorities evict, D44) | §5.1, §5.5 |
 | D89 | 2026-11-24 / 13 | The external LLM server uses native adapters internally where needed (Anthropic first, for prompt caching); DEALER ⇄ external server stays OpenAI-compatible; v1 may start OpenAI-compatible only | **analysis (accepted):** the OpenAI-compatibility layers drop caching and reasoning features (§13.0) | §13.0 |
 | D90 | 2026-11-24 / 13 | The v0.5 tech stack is Java 21 / Spring Boot 3 | **analysis (accepted):** the operator's fastest stack, and ACE's | §13.0 |
+| D91 | 2026-11-24 / 14 | The hackathon submission must show the project using Nebius Token Factory. It's a provider behind the external DECK server, whose implementation of the DECK interface is real in v0.5; the local server stays a stub. Amends D83 and D85 | **operator:** a hackathon requirement | §13.1 |
+| D92 | 2026-11-24 / 14 | The v0.5 external DECK server: Nebius only, through its OpenAI-compatible API; a config allowlist of `nebius/…` profiles with windows, prices and limits; readiness always `loaded`; leases always granted, carrying usage; streaming passthrough with usage forced on; Nebius `429` passed through | **proposal** (applied to the backlog, awaiting confirmation): the smallest real implementation of the interface. The Nebius facts are in §13.1 | §13.1 |
+| D93 | 2026-11-24 / 14 | The `deck` repo builds one app with two modes, `stub` and `external`, chosen by Spring profile | **proposal:** the contract DTOs are shared, and a multi-module build costs hackathon time | §13.1 |
+| D94 | 2026-11-24 / 14 | DEALER's operator classifies each DECK server as `local` or `external` in DEALER's config; servers don't self-report it | **proposal:** the egress rule (D79) is the operator's policy, so it mustn't depend on what a server claims | §13.1 |
+| D95 | 2026-11-24 / 14 | The v0.5 demo story becomes priority eviction with policy-governed cloud overflow to Nebius | **proposal:** shows Nebius as the overflow capacity behind local hardware, governed by D79. The priority-80 client asks for `large` explicitly and is local-only, so the eviction can't be skipped (product-owner review H1) | §13.1 |
+| D96 | 2026-11-24 / 14 | An `auto-*` session without a lease (new or evicted) is placed afresh at dispatch. Tiers `auto-32k`, `auto-65k` and `auto-128k`. The trivial rule: local servers first, external ones only for clients that allow it | **proposal:** pulls one forced switch (decision 3a) into v0.5. The stub's small profiles have 32,768-token windows, so `auto-65k` alone could never use them | §13.1 |
+| D97 | 2026-11-24 / 14 | Dispatch places every placeable request in priority order, so a request blocked on one server doesn't hold up one that another server can take. Profiles being drained for a higher-priority waiter are reserved | **analysis (proposal):** without the reservation, the first evicted session could re-take its own profile and undo the eviction. That gap predates round 14 | §13.1 |
+| D98 | 2026-11-24 / 14 | Round-14 budget cuts: no CI in v0.5; the stub drops prompt-size prefill, its seed and the `active ⇄ idle` states; DEALER streams only; the ≥ 90 override of M moves to v1; no dashboard styling | **proposal:** make room for the Nebius work within the 6-hour budget (D73) | §13.1 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1267,6 +1277,11 @@ This section is kept in the author's private notes.
 
 ### 13.0 The v0.5 hackathon cut: 6 hours on a DECK stub (twelfth round, 2026-11-24)
 
+> [!IMPORTANT]
+> **Partly superseded by §13.1 (round 14, 2026-11-24)**
+> The external DECK server is now real in v0.5, with Nebius Token Factory as its provider (D91). Where
+> this section says the demo runs on a stub only, or lists the external DECK under "Won't", §13.1 wins.
+
 **Decided:**
 - v0.5 contains only what's deliverable in **6 hours of hackathon time** on 2026-11-25, chosen for the
   most value to the judges (D73).
@@ -1283,7 +1298,7 @@ This section is kept in the author's private notes.
 | **Must** | **A demo driver**: scripted **simulated agents** plus a high-priority "human" client, run with one command. *Why not real Pi:* the stub's fake tokens can't drive a real agent's tool loop | 0.5 h |
 | **Must** | **READMEs** for both repos with the §14 framing and an architecture diagram; the pitch slides | 0.5 h |
 | Should | Time-slicing between equal priorities (D84) via contended-lease reclaim (D76); queue TTL → `503`; a per-client lease cap; recording the demo video with ACE §30's recipe | if time remains |
-| Won't (v1+) | Real hardware, the external DECK, OAuth2, heartbeat, hard lifetime, eviction budget, aging, shedding, fallbacks, the quote operation, the cost model, ACE data, format translation, full dashboards | — |
+| Won't (v1+) | Real hardware, ~~the external DECK~~ (in v0.5 since round 14, §13.1), OAuth2, heartbeat, hard lifetime, eviction budget, aging, shedding, fallbacks, the quote operation, the cost model, ACE data, format translation, full dashboards | — |
 
 **Tech stack: decided (D90): Java 21 / Spring Boot 3,** the operator's fastest stack and the same as ACE's.
 
@@ -1329,9 +1344,9 @@ show the architecture that §8.3 claims.
 |---|---|---|---|---|
 | **DEALER** OpenAI-compatible endpoint (`/v1/chat/completions` with streaming passthrough, `/v1/models` aggregated) | ✅ | | | |
 | Required `X-Session-Id`, sticky session → lease (D14, D28) | ✅ | | | |
-| A **list** of DECK servers (D26) | ✅ from config (demo: two mock DECKs, "local" and "cloud") | ✅ real local + external | | |
+| A **list** of DECK servers (D26) | ✅ from config (demo: the local stub and the real external server on Nebius, §13.1) | ✅ real local + external | | |
 | Explicit-model mode (D3) | ✅ | | | |
-| `auto` mode | ⚪ stretch: a trivial rule (the first free profile, local first) | ✅ the minimal decision rule (§15, AI5) | | |
+| `auto` mode | ✅ a trivial rule over the tiers `auto-32k`, `auto-65k`, `auto-128k` (local first; §13.1, D96) | ✅ the minimal decision rule (§15, AI5) | | |
 | Priority: per-client 1–100 + per-request 1–100, strict order, evicts by client priority (D43, D59, D60) | ✅ API keys in a config file | ✅ in a DB, with per-client overrides | | |
 | Router-level queue + queue TTL → `503` (D21, D45) | ✅ | | | |
 | Leases: acquire and release, minimum lease time, idle expiry, eviction **between requests** + requeue (D22, D29–D31) | ✅ | | | |
@@ -1343,7 +1358,7 @@ show the architecture that §8.3 claims.
 | **DECK** server interface (catalogue of profiles with readiness, limitations, static cost and speed; atomic lease acquire/release/evict; chat) | ✅ v0 | ✅ hardened: lease state machine, blockers in lease terms, quote operation (§15) | | |
 | **Mock DECK** (simulated workers, load times, prefill/decode speeds, token streaming; deterministic and configurable) | ✅ runs the demo and the tests anywhere | ✅ kept for the tests and CI | | |
 | Real local DECK: BC-250 ×2 + Mac, profile reconfiguration, `cold`/`asleep` readiness with WoL, measured load and boot times | ⚪ stretch: one real backend passthrough (e.g. oMLX on the Mac), no reconfiguration | ✅ | | |
-| External DECK: OpenAI-compatible cloud endpoints, rate limits, spend caps (D24) | | ✅ | | |
+| External DECK: OpenAI-compatible cloud endpoints, rate limits, spend caps (D24) | ✅ reduced: Nebius Token Factory only, real (§13.1, D91, D92) | ✅ more providers, rate limits, spend caps | | |
 | Enriched model cards: static power values (D62), **pre-seeded ACE results** (D66) | ⚪ static numbers in the mock | ✅ | | |
 | Cost model (electricity-derived, D11) | ⚪ static per-profile numbers | ✅ | | |
 | **ACE benchmark of DEALER `auto` vs the best single setup** (D68) | | ✅ the headline number | | |
@@ -1355,6 +1370,9 @@ show the architecture that §8.3 claims.
 | Response caching, guardrails | | | | ✅ (D39) |
 
 ✅ = in scope · ⚪ = stretch / reduced form
+
+> [!NOTE]
+> **Superseded for v0.5 by the round-14 story in §13.1 (D95): the same eviction, plus an overflow to Nebius Token Factory.**
 
 **The v0.5 demo moment** (D69), on the mock DECK, time-compressed:
 1. Two Pi agents, each on its own API key at the default priority 50, run background work. Each holds a
@@ -1381,6 +1399,106 @@ All of it is visible live on the dashboard, and the run is filmed with ACE §30'
   - Quote the result with ACE's own statistical caveats: k runs, and the permutation test
     (Agentic Coding Evaluation (ACE) §10–§11).
 
+### 13.1 Nebius Token Factory behind the external DECK (fourteenth round, 2026-11-24)
+
+**Decided by the operator (D91):** the hackathon submission must show how the project uses **Nebius
+Token Factory**. It's one of the providers behind the **external DECK server**, and at least the
+external server's implementation of the DECK interface is **real** in v0.5. The local server stays a
+stub. *Why:* a hackathon requirement.
+
+**Nebius Token Factory facts that shape the design** (checked 2026-11-24 in the official docs):
+- **API:** OpenAI-compatible at `https://api.tokenfactory.nebius.com/v1/`, with `Authorization: Bearer`
+  and an API key; the docs use `NEBIUS_API_KEY`
+  ([quickstart](https://docs.tokenfactory.nebius.com/quickstart.md),
+  [API introduction](https://docs.tokenfactory.nebius.com/api-reference/introduction.md)). Regional
+  endpoints exist (e.g. `us-north1`).
+- **Endpoints:** `/v1/chat/completions` (SSE streaming, ending with `data: [DONE]`), `/v1/completions`,
+  `/v1/embeddings` and `/v1/models`, plus `/v1/responses` and `/v1/rerank`
+  ([chat completions](https://docs.tokenfactory.nebius.com/api-reference/inference/create-chat-completion.md)).
+- **Model metadata:** `GET /v1/models?verbose=true` returns `context_length`, `pricing` (`prompt`,
+  `completion`, `input_cache_read` and others), `per_request_limits` (requests and tokens per minute),
+  `status` and more ([list models](https://docs.tokenfactory.nebius.com/api-reference/models/list-models.md)).
+  That maps one-to-one onto a DECK catalogue entry: window, static cost, limits. The docs don't state
+  the price unit. The example values look like USD per token, but that's *an inference, not verified*.
+- **Streaming usage:** `stream_options: {"include_usage": true}` puts usage on the last chunk, but
+  "not all models return usage information in streaming mode by default"
+  ([cached tokens](https://docs.tokenfactory.nebius.com/cached-tokens.md)).
+- **Prompt caching** is implicit and best-effort. `usage.prompt_tokens_details.cached_tokens` reports
+  hits, billed at the model's cached-input price (same page).
+- **Rate limits:** `429` with `Retry-After` and `x-ratelimit-*` headers. `529` means overloaded, not
+  rate-limited. The default limits are shown only in the console
+  ([rate limits](https://docs.tokenfactory.nebius.com/ai-models-inference/rate-limits.md)).
+- **Billing:** a billing account with a bank card is required, and promo codes give credits
+  ([billing](https://docs.tokenfactory.nebius.com/other-capabilities/billing-new.md)). Deprecation
+  notices exist for November and December 2026, so the demo models must be checked against them.
+- A working API key is needed before the hackathon (deck#20).
+
+**Proposals applied to the v0.5 backlog** (D92–D98, awaiting the operator's confirmation):
+1. **The external DECK server in v0.5 (D92):**
+   - Nebius only.
+   - **Catalogue:** a config allowlist of 1–2 Nebius models, with IDs prefixed `nebius/` and the
+     window, prices (input, cached input, output) and limits in config. Reading them live from
+     `verbose` is a should (deck#24).
+   - **Leases:** readiness is always `loaded`, and there's no capacity limit, so a lease goes straight
+     to `ready` and carries the session's usage.
+   - **Chat:** SSE passthrough with `include_usage` forced on. A Nebius `429` passes through with
+     `Retry-After`; `529` and 5xx become `503`.
+   - **Out of v0.5:** spend caps (a should, deck#23), rate-limit-aware routing and more providers (v1,
+     deck#12), native adapters (v2, D89).
+2. **One app, two modes (D93):** the `deck` repo builds one Spring Boot app, and a Spring profile picks
+   `stub` or `external`. The demo runs two processes.
+3. **The operator classifies servers (D94):** DEALER's config marks each DECK server `local` or
+   `external`. The per-client egress rule (D79) is the operator's policy, so it mustn't depend on what
+   a server claims.
+4. **The demo story: priority eviction with policy-governed cloud overflow (D95):**
+   1. Agents A and B (priority 50) use `auto-32k`. Local servers come first, so they land on `small-a`
+      and `small-b`. A's client allows external routing; B's doesn't (the default, D79).
+   2. A local-only priority-80 client asks for `large` **explicitly**. Only the stub offers `large`,
+      so Nebius can't absorb the request, and the eviction can't be skipped (product-owner review H1
+      still holds).
+   3. Both small leases are evicted at their next request boundary, and their requests are requeued.
+   4. A's requeued request is placed afresh. Both small profiles are reserved for the waiting `large`,
+      so it lands on `nebius/…`, and A keeps working with real tokens and real per-token cost. B waits
+      in the queue.
+   5. The stub "loads" `large`, and the priority-80 client is served. When its lease idles out, B
+      resumes on the stub. A stays on Nebius: sessions are sticky, and switching back would be v2's
+      benefit-driven switching (D64).
+
+   The dashboard shows each lease's server (the stub or Nebius Token Factory), its tokens (including
+   Nebius's cached tokens) and its cost.
+5. **Re-placement and tiers (D96):**
+   - An `auto-*` session without a lease (new or evicted) is placed afresh at dispatch. That's a
+     forced switch at a request boundary (decision 3a), pulled into v0.5.
+   - Explicit-model sessions wait for their profile.
+   - Tiers `auto-32k`, `auto-65k` and `auto-128k`, each advertised only while some server offers a
+     window that big.
+   - The rule stays trivial: the first free eligible profile, local servers before external ones,
+     external only for clients that allow it. The D82 rule is v1.
+6. **Dispatch with reservations (D97):** dispatch scans the queue in priority order and places every
+   request it can, so a request waiting for the stub doesn't block one that can go to Nebius. Profiles
+   being drained for a higher-priority waiter are reserved. **This closes a gap that predates
+   round 14:** without it, A's next request could re-take `small-a` before B reaches its request
+   boundary, undoing the eviction (found while re-planning; dealer#26).
+7. **Budget cuts (D98):**
+   - no CI in v0.5: a local build, with CI as pre-work or a should;
+   - the stub drops prompt-size prefill (it uses a fixed time to first token plus a decode rate), its
+     seed and the `active ⇄ idle` lease states, because DEALER sees all traffic and owns idle expiry;
+   - DEALER streams only (non-streaming gets a `400`);
+   - the ≥ 90 override of M moves to v1 (dealer#16);
+   - the dashboard stays unstyled.
+
+**The v0.5 budget after round 14** (estimates are judgement; the totals come from the project board):
+- **The open v0.5 musts total 7.2 h against the 6-hour budget.** They were 6.25 h before this round.
+  Nebius and the reservation fix add about 1.55 h; the cuts save about 0.6 h.
+- **Preparation before the clock** (if the rules allow) covers about 0.8 h: the skeletons, the
+  contract DTOs, the SSE passthrough spike, and the slide and README skeletons. That still leaves
+  about 6.4 h of work, with no buffer. The checkpoints and the cut order in §16 absorb the rest.
+- Getting the Nebius key and checking the models (deck#20) isn't project code, so it's
+  *assumed* to be allowed under any rules: an inference, not checked against them.
+- **If preparation isn't allowed, the first cut is the re-placement:** A starts on an explicit
+  `nebius/…` model instead (saves about 0.3 h). The story then loses "the manager decides", but keeps
+  Nebius, the eviction and the egress policy.
+
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
 Decided (D71). It applies to the hackathon pitch, the repo descriptions and the READMEs:
@@ -1394,6 +1512,9 @@ Decided (D71). It applies to the hackathon pitch, the repo descriptions and the 
   - **DEALER + DECK:** a server-side router shared by many clients over hardware-aware LLM servers, with
     priority and lease semantics, electricity vs. cloud cost, and ACE-measured quality.
 - **Say "per lease", not "per request",** for hardware reconfiguration (§15, AI10).
+- **Say how the project uses Nebius Token Factory** (round 14, D91): it's the provider behind the
+  external DECK server, and the overflow capacity that keeps agents working when local hardware is
+  pre-empted, under per-client egress policy, with real per-token cost on the dashboard.
 - **Pitch line:** *"ACE tells you which cards win; DEALER deals them from the DECK."*
 - **Repo descriptions as set on 2026-11-24:**
   - `dealer`: *"DEALER — the router for agent fleets: one OpenAI-compatible endpoint that routes agent
@@ -1523,28 +1644,64 @@ before D66, so it doesn't cover it.
 recommendation does name "a time-compressed demo" (DEALER + DECK Design Review (2026-11-24)), so the
 citation stands (only its wording was clarified).
 
-**v0.5 critical path, from the review** (estimates are the review's judgement): skeletons → contract DTOs →
-capacity model + leases → fake SSE stream with the time factor.
-- **Checkpoint at 2.0 h:** curl streams from the stub through a lease.
-- Then auth + sessions → DECK client → streaming passthrough → queue + eviction + timers.
-- **Checkpoint at 4.0 h:** an eviction works end to end.
-- Then dashboard → demo driver → rehearse, record, tag → READMEs + slides → 0.3 h buffer.
+**Round 14 re-plan (2026-11-24): Nebius Token Factory** (§13.1, D91–D98):
+- **New issues:**
+  - deck#20, pre-work outside the 6 hours: a working key, the demo models,
+    and a streaming smoke test;
+  - musts deck#21 (catalogue and leases) and deck#22 (streaming passthrough with usage);
+  - shoulds deck#23 (spend cap), deck#24 (live catalogue from `verbose`) and dealer#34 (a real Pi
+    agent on Nebius);
+  - a new label, `component: external`.
+- **Changed issues:**
+  - **dealer:** #2 (the `externalRouting` flag), #4 (two servers, with an egress class set by the
+    operator), #5 (streaming only; usage, tokens and cost per session), #6 (dispatch skips blocked
+    requests), #7 (tiers and re-placement), #8 (server, tokens and cost), #9 (the overflow story;
+    needs `NEBIUS_API_KEY`), #10 and #11 (Nebius sections), #26 (reservations), #27 (the ≥ 90 override
+    moved to #16), #28 (Nebius pre-work and evidence in the submission) and #29 (the video narrates
+    Nebius);
+  - **deck:** #1 and dealer#1 (no CI), #2 (fields for cloud profiles), #3, #5 and #6 (simplified) and
+    #7 (the Nebius README);
+  - **v1 notes:** dealer#16, #18 and #20, and deck#12.
+- **Closed:** dealer#31, superseded by the `auto-32k` demo.
+- **Milestones:** both v0.5 descriptions rewritten. The definition of done now asks for a local
+  `./gradlew build` pass.
+- **Board:** 57 items. The open v0.5 musts are 23 issues totalling **7.2 h** (from the board).
 
-**Cut order:**
+**v0.5 critical path** (revised in round 14; it assumes the dealer#28 pre-work is done):
+skeletons → contract DTOs with the cloud fields → stub capacity model + leases → fake SSE stream →
+external catalogue + leases → Nebius passthrough.
+- **Checkpoint at 2.5 h:** curl streams through a lease from both servers.
+- Then clients (with `externalRouting`) + sessions → DECK client for two servers → streaming
+  passthrough with usage and cost → queue + dispatch → eviction with reservations and requeue →
+  timers → tiers + re-placement.
+- **Checkpoint at 4.5 h:** an eviction with the overflow to Nebius works end to end. If it's late,
+  apply cuts 1–2.
+- Then the dashboard → the demo driver → rehearse, record, tag → READMEs + slides.
+
+The review's original path had checkpoints at 2.0 h and 4.0 h and a 0.3 h buffer.
+
+**Cut order** (revised in round 14):
 1. shoulds and the video;
-2. a second stub (not planned any more);
-3. auto-65k (a conscious deviation from D83 if dropped);
-4. heavy ACs;
-5. non-streaming completions;
-6. the ≥ 90 override and extra scenarios;
-7. CI;
-8. dashboard styling.
+2. the re-placement: agent A starts on an explicit `nebius/…` model;
+3. heavy ACs (the concurrency test, the extra Given/When/Then scenarios);
+4. the tiers beyond `auto-32k`.
 
-**Never cut:** eviction + requeue, the live dashboard, the one-command demo, the README framing, the
-slides.
+The review's other cut items are already applied: one stub, no non-streaming, the ≥ 90 override in v1,
+no CI, no styling.
+
+**Never cut:**
+- eviction + requeue, with reservations;
+- **the Nebius path through the external DECK server** (the hackathon requirement);
+- the live dashboard;
+- the one-command demo;
+- the README framing, with its Nebius section;
+- the slides.
 
 **Open:**
 - the hackathon's submission deadline (dealer#28);
-- whether the rules allow preparation before the clock starts;
+- whether the rules allow preparation before the clock starts: since round 14, that's what makes the
+  musts fit;
+- a new Nebius API key, the demo models and a smoke test (deck#20);
+- confirmation of the round-14 proposals D92–D98;
 - confirming v1's scope (dealer#32).
 
