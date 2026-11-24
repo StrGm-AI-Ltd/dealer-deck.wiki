@@ -995,7 +995,7 @@ Chosen: **(B)** (D88).
 | 4d | What a concurrency attribute contains | **Superseded (sixth round):** each local worker serves one session at a time, so a server's available concurrency = its free workers (§5.1) |
 | 4e | What the external provider publishes in place of limits | **Decided:** the same interface; rate limits plus spend caps; the router doesn't measure external speeds, and the external server provides model-card information when ACE has none (D54) |
 | 4f | The quality prior for external models | **Decided 2026-11-23 (sixth round):** the external LLM server asks ACE and falls back to official benchmarks; the router trusts leaderboard positions less than ACE data |
-| 4g | The interface between the manager and LLM servers | **Decided 2026-11-24:** the core idea (D53). For v0.5, both APIs are defined first as OpenAPI documents, shown in Swagger UI, with generated clients (D99, §13.2: dealer#35, deck#2) |
+| 4g | The interface between the manager and LLM servers | **Decided 2026-11-24:** the core idea (D53). For v0.5, both APIs are defined first as OpenAPI documents, shown in Swagger UI, with generated clients (D99, §13.2: dealer#35, dealer#38) |
 | 5 | How the manager reaches ACE's stats | **Decided (tenth round):** in v1, ACE results are pre-seeded into the enriched model cards as a static snapshot (D66). In v2, the live ACE MCP integration (issue #62). *Fact:* ACE has no MCP server yet |
 | 6 | How cost, quality and time are weighed against each other | **Deferred by the operator (2026-11-24):** define later; open |
 | 7 | Measuring power draw per setup | **Decided:** measurement in v2; v1 uses static power values pre-seeded per profile (D62) |
@@ -1225,15 +1225,20 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D89 | 2026-11-24 / 13 | The external LLM server uses native adapters internally where needed (Anthropic first, for prompt caching); DEALER ⇄ external server stays OpenAI-compatible; v1 may start OpenAI-compatible only | **analysis (accepted):** the OpenAI-compatibility layers drop caching and reasoning features (§13.0) | §13.0 |
 | D90 | 2026-11-24 / 13 | The v0.5 tech stack is Java 21 / Spring Boot 3 | **analysis (accepted):** the operator's fastest stack, and ACE's | §13.0 |
 | D91 | 2026-11-24 / 14 | The hackathon submission must show the project using Nebius Token Factory. It's a provider behind the external DECK server, whose implementation of the DECK interface is real in v0.5; the local server stays a stub. Amends D83 and D85 | **operator:** a hackathon requirement | §13.1 |
-| D92 | 2026-11-24 / 14 | The v0.5 external DECK server: Nebius only, through its OpenAI-compatible API; a config allowlist of `nebius/…` profiles with windows, prices and limits; readiness always `loaded`; leases always granted, carrying usage; streaming passthrough with usage forced on; Nebius `429` passed through | **proposal** (applied to the backlog, awaiting confirmation): the smallest real implementation of the interface. The Nebius facts are in §13.1 | §13.1 |
-| D93 | 2026-11-24 / 14 | The `deck` repo builds one app with two modes, `stub` and `external`, chosen by Spring profile | **proposal:** the contract DTOs are shared, and a multi-module build costs hackathon time | §13.1 |
-| D94 | 2026-11-24 / 14 | DEALER's operator classifies each DECK server as `local` or `external` in DEALER's config; servers don't self-report it | **proposal:** the egress rule (D79) is the operator's policy, so it mustn't depend on what a server claims | §13.1 |
-| D95 | 2026-11-24 / 14 | The v0.5 demo story becomes priority eviction with policy-governed cloud overflow to Nebius | **proposal:** shows Nebius as the overflow capacity behind local hardware, governed by D79. The priority-80 client asks for `large` explicitly and is local-only, so the eviction can't be skipped (product-owner review H1) | §13.1 |
-| D96 | 2026-11-24 / 14 | An `auto-*` session without a lease (new or evicted) is placed afresh at dispatch. Tiers `auto-32k`, `auto-65k` and `auto-128k`. The trivial rule: local servers first, external ones only for clients that allow it | **proposal:** pulls one forced switch (decision 3a) into v0.5. The stub's small profiles have 32,768-token windows, so `auto-65k` alone could never use them | §13.1 |
+| D92 | 2026-11-24 / 14 | The v0.5 external DECK server: Nebius only, through its OpenAI-compatible API; a config allowlist of `nebius/…` profiles with windows, prices and limits; readiness always `loaded`; leases always granted, carrying usage; streaming passthrough with usage forced on; Nebius `429` passed through | **operator** (confirmed in round 16; proposed in round 14): the smallest real implementation of the interface. The Nebius facts are in §13.1 | §13.1 |
+| D93 | 2026-11-24 / 14 | The `deck` repo builds one app with two modes, `stub` and `external`, chosen by Spring profile | **proposal**, reframed by the operator as D105: the contract DTOs are shared, and a multi-module build costs hackathon time | §13.1 |
+| D94 | 2026-11-24 / 14 | DEALER's operator classifies each DECK server as `local` or `external` in DEALER's config; servers don't self-report it | **operator** (confirmed in round 16; proposed in round 14): the egress rule (D79) is the operator's policy, so it mustn't depend on what a server claims | §13.1 |
+| D95 | 2026-11-24 / 14 | The v0.5 demo story becomes priority eviction with policy-governed cloud overflow to Nebius | **operator** (confirmed in round 16; proposed in round 14): shows Nebius as the overflow capacity behind local hardware, governed by D79. The priority-80 client asks for `large` explicitly and is local-only, so the eviction can't be skipped (product-owner review H1) | §13.1 |
+| D96 | 2026-11-24 / 14 | An `auto-*` session without a lease (new or evicted) is placed afresh at dispatch. Tiers `auto-32k`, `auto-65k` and `auto-128k`. The trivial rule: local servers first, external ones only for clients that allow it | **operator** (confirmed in round 16; proposed in round 14): pulls one forced switch (decision 3a) into v0.5. The stub's small profiles have 32,768-token windows, so `auto-65k` alone could never use them | §13.1 |
 | D97 | 2026-11-24 / 14 | Dispatch places every placeable request in priority order, so a request blocked on one server doesn't hold up one that another server can take. Profiles being drained for a higher-priority waiter are reserved | **analysis (proposal):** without the reservation, the first evicted session could re-take its own profile and undo the eviction. That gap predates round 14 | §13.1 |
-| D98 | 2026-11-24 / 14 | Round-14 budget cuts: no CI in v0.5; the stub drops prompt-size prefill, its seed and the `active ⇄ idle` states; DEALER streams only; the ≥ 90 override of M moves to v1; no dashboard styling | **proposal:** make room for the Nebius work within the 6-hour budget (D73) | §13.1 |
-| D99 | 2026-11-24 / 15 | API first: the DEALER and DECK APIs are defined before any code, in OpenAPI. Each service shows its API in Swagger UI, and clients are generated from the definitions. It's the first v0.5 task, and it reverses deck#2's code-first plan (a document generated from hand-written DTOs) | **operator** | §13.2 |
-| D100 | 2026-11-24 / 15 | How D99 is built: one hand-written OpenAPI 3.0.3 YAML per service, which is also the static document Swagger UI shows (springdoc); the OpenAPI Generator Gradle plugin validates it and generates Spring server interfaces and models, plus Java RestClient clients (DEALER's DECK client, the demo driver's DEALER client); DEALER keeps a pinned copy of DECK's document. No generated client for: the streaming chat code (described in the documents, hand-written over generated models), the dashboard's one `fetch`, and agents and SDKs (they use DEALER as an OpenAI-compatible endpoint) | **proposal** (applied to the backlog, awaiting confirmation): generator support for SSE wasn't found for Java or Spring, and a JavaScript client needs a JavaScript build | §13.2 |
+| D98 | 2026-11-24 / 14 | Round-14 budget cuts: no CI in v0.5; the stub drops prompt-size prefill, its seed and the `active ⇄ idle` states; DEALER streams only; the ≥ 90 override of M moves to v1; no dashboard styling | **operator** (confirmed in round 16; proposed in round 14): make room for the Nebius work within the 6-hour budget (D73) | §13.1 |
+| D99 | 2026-11-24 / 15 | API first: the DEALER and DECK APIs are defined before any code, in OpenAPI. Each service shows its API in Swagger UI, and clients are generated from the definitions. It's the first v0.5 task, and it reverses dealer#38's code-first plan (a document generated from hand-written DTOs) | **operator** | §13.2 |
+| D100 | 2026-11-24 / 15 | How D99 is built: one hand-written OpenAPI 3.0.3 YAML per service, which is also the static document Swagger UI shows (springdoc); the OpenAPI Generator Gradle plugin validates it and generates Spring server interfaces and models, plus Java RestClient clients (DEALER's DECK client, the demo driver's DEALER client); DEALER keeps a pinned copy of DECK's document. No generated client for: the streaming chat code (described in the documents, hand-written over generated models), the dashboard's one `fetch`, and agents and SDKs (they use DEALER as an OpenAI-compatible endpoint) | **proposal**, partly confirmed (OpenAPI 3.0: operator, round 16) and amended by D102 and D103; the streaming exception awaits a decision: generator support for SSE wasn't found for Java or Spring, and a JavaScript client needs a JavaScript build | §13.2 |
+| D101 | 2026-11-24 / 16 | One monorepo: DECK merged into `StrGm-AI-Ltd/dealer`, with four Gradle modules (`api`, `dealer`, `deck`, `dealer-ui`). DECK's 24 issues were transferred (deck#N is now dealer#N+36), the milestones and duplicate issues merged, and `StrGm-AI-Ltd/deck` archived. Supersedes the two-repo part of D67 | **operator** | §13.3 |
+| D102 | 2026-11-24 / 16 | The OpenAPI definitions have one source of truth: the `api` module holds both documents and generates the server interfaces and clients every other module uses. No module keeps a copy. Amends D100 | **operator** | §13.3 |
+| D103 | 2026-11-24 / 16 | DEALER and DECK each expose a REST API for metrics and observability (DECK: its cluster configuration, profiles, leases and usage). The UI is a separate Vaadin app, `dealer-ui`, as with ace-service and ace-ui-vaadin; the servers define no UI. In v0.5 it's the demo's live view, replacing the dashboard page | **operator** | §13.3 |
+| D104 | 2026-11-24 / 16 | The DECK API requires key-based auth. In v0.5, DECK stores no provider credentials: DEALER holds them and sends them with each request, and the external DECK server forwards them to the provider. v2 locks them inside DECK, so a DEALER leak can't reach the providers (dealer#36) | **operator.** The header name `X-Provider-Authorization` and DEALER's per-server DECK key are proposals | §13.3 |
+| D105 | 2026-11-24 / 16 | One OpenAPI DECK interface covers local and external servers, with two implementations: Nebius Token Factory (v0.5) and the local server (a stub in v0.5, real hardware in v1). Reframes D93 | **operator** | §13.3 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1433,20 +1438,22 @@ stub. *Why:* a hackathon requirement.
 - **Billing:** a billing account with a bank card is required, and promo codes give credits
   ([billing](https://docs.tokenfactory.nebius.com/other-capabilities/billing-new.md)). Deprecation
   notices exist for November and December 2026, so the demo models must be checked against them.
-- A working API key is needed before the hackathon (deck#20).
+- **Checked 2026-11-24:** the API key in the operator's Pi and agentbench configs returns
+  `401 "Couldn't authenticate"` on both the global and the `us-north1` endpoints. A new key is needed
+  before the hackathon (dealer#56).
 
 **Proposals applied to the v0.5 backlog** (D92–D98, awaiting the operator's confirmation):
 1. **The external DECK server in v0.5 (D92):**
    - Nebius only.
    - **Catalogue:** a config allowlist of 1–2 Nebius models, with IDs prefixed `nebius/` and the
      window, prices (input, cached input, output) and limits in config. Reading them live from
-     `verbose` is a should (deck#24).
+     `verbose` is a should (dealer#60).
    - **Leases:** readiness is always `loaded`, and there's no capacity limit, so a lease goes straight
      to `ready` and carries the session's usage.
    - **Chat:** SSE passthrough with `include_usage` forced on. A Nebius `429` passes through with
      `Retry-After`; `529` and 5xx become `503`.
-   - **Out of v0.5:** spend caps (a should, deck#23), rate-limit-aware routing and more providers (v1,
-     deck#12), native adapters (v2, D89).
+   - **Out of v0.5:** spend caps (a should, dealer#59), rate-limit-aware routing and more providers (v1,
+     dealer#48), native adapters (v2, D89).
 2. **One app, two modes (D93):** the `deck` repo builds one Spring Boot app, and a Spring profile picks
    `stub` or `external`. The demo runs two processes.
 3. **The operator classifies servers (D94):** DEALER's config marks each DECK server `local` or
@@ -1495,7 +1502,7 @@ stub. *Why:* a hackathon requirement.
 - **Preparation before the clock** (if the rules allow) covers about 0.8 h: the skeletons, the
   contract DTOs, the SSE passthrough spike, and the slide and README skeletons. That still leaves
   about 6.4 h of work, with no buffer. The checkpoints and the cut order in §16 absorb the rest.
-- Getting the Nebius key and checking the models (deck#20) isn't project code, so it's
+- Getting the Nebius key and checking the models (dealer#56) isn't project code, so it's
   *assumed* to be allowed under any rules: an inference, not checked against them.
 - **If preparation isn't allowed, the first cut is the re-placement:** A starts on an explicit
   `nebius/…` model instead (saves about 0.3 h). The story then loses "the manager decides", but keeps
@@ -1505,7 +1512,7 @@ stub. *Why:* a hackathon requirement.
 
 **Decided (D99, operator):** the DEALER and DECK APIs are defined before any code, in OpenAPI. Each
 service shows its API in Swagger UI, and clients are generated from the definitions, not written by
-hand. It's the first v0.5 task. It reverses deck#2's earlier plan, where the document was to be
+hand. It's the first v0.5 task. It reverses dealer#38's earlier plan, where the document was to be
 generated from hand-written Java DTOs.
 
 **How (D100, a proposal applied to the backlog):**
@@ -1541,19 +1548,72 @@ generated from hand-written Java DTOs.
 **Backlog changes:**
 - **New:** dealer#35, "API first" (must, 0.45 h, the first task). It holds the shared conventions and
   the DEALER document (chat completions, models, the dashboard's state endpoint, a bearer scheme), and
-  deck#2 is its sub-issue.
-- **deck#2** is rewritten as the DECK document, spec first (0.25 → 0.45 h).
+  dealer#38 is its sub-issue.
+- **dealer#38** is rewritten as the DECK document, spec first (0.25 → 0.45 h).
 - **dealer#4** calls DECK through the generated client (0.35 → 0.25 h).
 - **dealer#5, #8 and #9** build on the DEALER document. #9's scenario runner becomes a small Java
   program: an OpenAI SDK for the agents, and the generated DEALER client for its state checks.
 - **dealer#28:** the two documents head the preparation list.
-- Both v0.5 milestone descriptions; the board has 58 items, with dealer#35 and deck#2 at the top.
+- Both v0.5 milestone descriptions; the board has 58 items, with dealer#35 and dealer#38 at the top.
 
 **Budget:** the open v0.5 musts are **7.75 h against 6 h** (from the board; 7.2 h before this round).
 Writing the documents is about 0.5 h of that (*an estimate*). If the rules allow preparation, they're
 the best thing to prepare, since everything else is built on them. That makes the preparation about
 1.05 h and leaves about 6.7 h of work, so expect to apply cut 2 (the re-placement) and probably cut 3.
 Whether a specification counts as prior work is for the rules to say.
+
+## 13.3 One monorepo, observability APIs, a Vaadin UI and DECK credentials (sixteenth round, 2026-11-24)
+
+**Operator decisions:**
+- **One monorepo (D101).** DECK merged into `StrGm-AI-Ltd/dealer`, with four Gradle modules: `api`, `dealer`,
+  `deck` and `dealer-ui`. The `deck` repo is archived, and its README and wiki point to the monorepo.
+- **One source of truth for the APIs (D102):** the `api` module holds both OpenAPI documents and generates
+  the code every other module uses.
+- **Metrics and observability REST APIs, and a separate Vaadin UI (D103).** The servers define no UI, as
+  with ace-service and ace-ui-vaadin. The UI is v0.5's live view.
+- **DECK credentials (D104).** The DECK API requires key-based auth. In v0.5, DEALER holds the provider
+  credentials and the external DECK server forwards them; dealer#36 (v2) locks them inside DECK.
+- **One DECK interface, two implementations (D105):** Nebius in v0.5; the local server is a stub in v0.5
+  and real in v1.
+- **Confirmed:** D92, D94, D95, D96, D98, and OpenAPI 3.0 from D100.
+- **The deadline:** working code is due **2026-11-24, about 19:50 GMT**, and preparation before the clock is
+  allowed. The Nebius key arrives when the Nebius DECK work starts.
+
+**The merge** (each step checked):
+- Both repos held only GitHub's initial commit, with identical Apache-2.0 `LICENSE` files (the same blob
+  SHA), so there was no code history to merge.
+- DECK's 24 issues were transferred: **deck#N is now dealer#N+36** (deck#1 → dealer#37 … deck#24 →
+  dealer#60). States, labels, milestones, board fields and the dealer#35 → dealer#38 sub-issue link all
+  survived. GitHub's own rewrite of references was partial, so every body was rebuilt from a
+  pre-transfer snapshot with one mapping. "ACE issue #62" became a qualified link.
+- Duplicates merged: the two skeletons into dealer#1 (dealer#37 closed), and the two READMEs into
+  dealer#10 (dealer#43 closed).
+- Labels: DECK's `component: stub`, `component: external`, `component: server` and `component: test`, plus
+  new `module: api`, `module: dealer`, `module: deck` and `module: dealer-ui`.
+- The milestones were merged, and v0.5 is now due 2026-11-24. DECK's empty milestones are closed.
+- This note's deck#N references were rewritten to the new numbers.
+
+**Backlog changes in round 16:**
+- dealer#35 and dealer#38: the `api` module is the only source; DECK key auth, the provider-credential
+  header and the metrics endpoint;
+- dealer#4: DECK keys and forwarded credentials;
+- dealer#8: rewritten as the Vaadin app;
+- dealer#9: the demo runs from the monorepo;
+- dealer#28: the deadline, and preparation allowed;
+- dealer#56–58: forwarded credentials;
+- dealer#60: moved to v2, because it needs a key held by DECK;
+- new: dealer#61 (metrics REST APIs, must, 0.35 h) and dealer#36 (v2: lock the credentials inside DECK).
+
+The board has 60 items, all in one repo.
+
+**Budget:** the open v0.5 musts are **8.15 h** (23 issues, from the board), with about 2.5 hours left before
+the deadline. A cut plan is the next step.
+
+**Open:**
+- the Spring Boot version: D90 says 3, but as far as I know Vaadin 25 (used by ace-ui-vaadin) needs
+  Spring Boot 4;
+- D97 and D100's streaming exception (explained to the operator, awaiting a decision);
+- the cut plan.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
@@ -1682,30 +1742,30 @@ before D66, so it doesn't cover it.
 | H4: over-scoped | Relaxed ACs (generated OpenAPI, curl + one SDK, no ±10% check, one eviction scenario); estimates on every v0.5 issue |
 | M1: labels, board, video bundled with slides | Labels and the project board; video split out (dealer#29) |
 | M2: dealer#6 too big | Split into #6 / #26 / #27 |
-| M3: dependency problems | deck#4 merged into deck#3 (closed); dealer#2's ordering criterion moved to #6; dealer#9→#7 and #11→#10 removed; the time factor is built first (deck#6) |
+| M3: dependency problems | dealer#40 merged into dealer#39 (closed); dealer#2's ordering criterion moved to #6; dealer#9→#7 and #11→#10 removed; the time factor is built first (dealer#42) |
 | M4: shoulds not judge-facing | Judge-facing shoulds (dealer#29–#31); dealer#12–#14 moved to v1; "unfinished shoulds move to v1" rule |
 | M5, L7: release and deadline | dealer#28, the release and submission checklist (rules, deadline, rehearsal, backup recording, `v0.5.0` tags, pre-hackathon SSE spike) |
 | M6: v1 undated epic | dealer#32 "Confirm v1 scope" (target 2026-11-28), then v1.0/v1.1; epics labelled |
-| M7: decided but missing | dealer#33 move-session + per-session stats; deck#19 stub as contract fixture; ACE issue StrGm-AI-Ltd/agentic-coding-evaluation#724; D32 added to dealer#16; dealer#22 dependencies |
+| M7: decided but missing | dealer#33 move-session + per-session stats; dealer#55 stub as contract fixture; ACE issue StrGm-AI-Ltd/agentic-coding-evaluation#724; D32 added to dealer#16; dealer#22 dependencies |
 | M8: hidden dependency, weak AC | dealer#19 → #21, with a concrete 4-profile AC |
-| L1: undecided content not marked | "Proposed" notes (deck#12 SA9, dealer#21 SA10, dealer#22 method, dealer#15) |
-| L2: citations and links | Fixed (dealer#7; issue numbers in deck#2, dealer#5); architecture diagram in deck#7 |
-| L3: stub windows unspecified | Small 32,768, large 131,072 (deck#3) |
+| L1: undecided content not marked | "Proposed" notes (dealer#48 SA9, dealer#21 SA10, dealer#22 method, dealer#15) |
+| L2: citations and links | Fixed (dealer#7; issue numbers in dealer#38, dealer#5); architecture diagram in dealer#43 |
+| L3: stub windows unspecified | Small 32,768, large 131,072 (dealer#39) |
 | L4: untestable ACs | Given/When/Then in dealer#16, #17, #21 |
 | L5: no definition of done | Added to all six milestones |
-| L6: over-specification | dealer#25 → #26; `expired` dropped from v0.5 (deck#3) |
+| L6: over-specification | dealer#25 → #26; `expired` dropped from v0.5 (dealer#39) |
 | L8: "design review" wording on the public wiki | Reworded in the public edition |
 
-**Not changed:** part of L2 claimed deck#6 wrongly credits time compression to review SA10. SA10's own
+**Not changed:** part of L2 claimed dealer#42 wrongly credits time compression to review SA10. SA10's own
 recommendation does name "a time-compressed demo" (DEALER + DECK Design Review (2026-11-24)), so the
 citation stands (only its wording was clarified).
 
 **Round 14 re-plan (2026-11-24): Nebius Token Factory** (§13.1, D91–D98):
 - **New issues:**
-  - deck#20, pre-work outside the 6 hours: a working key, the demo models,
+  - dealer#56, pre-work outside the 6 hours: a new key (the old one returns `401`), the demo models,
     and a streaming smoke test;
-  - musts deck#21 (catalogue and leases) and deck#22 (streaming passthrough with usage);
-  - shoulds deck#23 (spend cap), deck#24 (live catalogue from `verbose`) and dealer#34 (a real Pi
+  - musts dealer#57 (catalogue and leases) and dealer#58 (streaming passthrough with usage);
+  - shoulds dealer#59 (spend cap), dealer#60 (live catalogue from `verbose`) and dealer#34 (a real Pi
     agent on Nebius);
   - a new label, `component: external`.
 - **Changed issues:**
@@ -1717,18 +1777,22 @@ citation stands (only its wording was clarified).
     Nebius);
   - **deck:** #1 and dealer#1 (no CI), #2 (fields for cloud profiles), #3, #5 and #6 (simplified) and
     #7 (the Nebius README);
-  - **v1 notes:** dealer#16, #18 and #20, and deck#12.
+  - **v1 notes:** dealer#16, #18 and #20, and dealer#48.
 - **Closed:** dealer#31, superseded by the `auto-32k` demo.
 - **Milestones:** both v0.5 descriptions rewritten. The definition of done now asks for a local
   `./gradlew build` pass.
 - **Board:** 57 items. The open v0.5 musts are 23 issues totalling **7.2 h** (from the board).
 
-**Round 15 (2026-11-24): API first** (§13.2, D99–D100): new dealer#35 (the first task; deck#2 is its
-sub-issue); deck#2 rewritten spec first; dealer#4, #5, #8, #9 and #28 updated; the musts are now
+**Round 15 (2026-11-24): API first** (§13.2, D99–D100): new dealer#35 (the first task; dealer#38 is its
+sub-issue); dealer#38 rewritten spec first; dealer#4, #5, #8, #9 and #28 updated; the musts are now
 **7.75 h** (24 issues, from the board).
 
+**Round 16 (2026-11-24): one monorepo** (§13.3, D101–D105): DECK merged into `StrGm-AI-Ltd/dealer` (deck#N →
+dealer#N+36); a separate Vaadin UI and metrics APIs; DECK key auth with forwarded provider credentials.
+The musts are now **8.15 h** (23 issues), and working code is due 2026-11-24 at about 19:50 GMT.
+
 **v0.5 critical path** (revised in rounds 14 and 15; it assumes the dealer#28 pre-work is done):
-the two OpenAPI documents (dealer#35, deck#2) → skeletons with code generation and Swagger UI → stub
+the two OpenAPI documents (dealer#35, dealer#38) → the monorepo skeleton (dealer#1) with code generation and Swagger UI → stub
 capacity model + leases → fake SSE stream → external catalogue + leases → Nebius passthrough.
 If the documents can't be prepared beforehand, add about 0.5 h to the first checkpoint.
 - **Checkpoint at 2.5 h:** curl streams through a lease from both servers.
@@ -1737,7 +1801,7 @@ If the documents can't be prepared beforehand, add about 0.5 h to the first chec
   timers → tiers + re-placement.
 - **Checkpoint at 4.5 h:** an eviction with the overflow to Nebius works end to end. If it's late,
   apply cuts 1–2.
-- Then the dashboard → the demo driver → rehearse, record, tag → READMEs + slides.
+- Then the metrics APIs (dealer#61) → the Vaadin UI (dealer#8) → the demo driver → rehearse, record, tag → READMEs + slides.
 
 The review's original path had checkpoints at 2.0 h and 4.0 h and a 0.3 h buffer.
 
@@ -1759,10 +1823,12 @@ no CI, no styling.
 - the slides.
 
 **Open:**
-- the hackathon's submission deadline (dealer#28);
-- whether the rules allow preparation before the clock starts: since round 14, that's what makes the
-  musts fit;
-- a new Nebius API key, the demo models and a smoke test (deck#20);
-- confirmation of the round-14 proposals D92–D98 and the round-15 proposal D100;
+- the cut plan: 8.15 h of musts against about 2.5 hours left (round 16);
+- the Spring Boot version (D90 says 3; Vaadin 25 needs 4, as far as I know);
+- D97 and D100's streaming exception (explained in round 16, awaiting a decision);
+- the Nebius key, which the operator provides when the Nebius DECK work starts (dealer#56);
 - confirming v1's scope (dealer#32).
+
+Resolved in round 16: the deadline (2026-11-24, about 19:50 GMT), preparation before the clock (allowed),
+and D92, D94–D96 and D98 (confirmed).
 
