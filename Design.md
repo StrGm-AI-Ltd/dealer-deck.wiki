@@ -995,7 +995,7 @@ Chosen: **(B)** (D88).
 | 4d | What a concurrency attribute contains | **Superseded (sixth round):** each local worker serves one session at a time, so a server's available concurrency = its free workers (§5.1) |
 | 4e | What the external provider publishes in place of limits | **Decided:** the same interface; rate limits plus spend caps; the router doesn't measure external speeds, and the external server provides model-card information when ACE has none (D54) |
 | 4f | The quality prior for external models | **Decided 2026-11-23 (sixth round):** the external LLM server asks ACE and falls back to official benchmarks; the router trusts leaderboard positions less than ACE data |
-| 4g | The interface between the manager and LLM servers | **Decided 2026-11-24:** the core idea (D53). The exact router and LLM-server interfaces are the next step |
+| 4g | The interface between the manager and LLM servers | **Decided 2026-11-24:** the core idea (D53). For v0.5, both APIs are defined first as OpenAPI documents, shown in Swagger UI, with generated clients (D99, §13.2: dealer#35, deck#2) |
 | 5 | How the manager reaches ACE's stats | **Decided (tenth round):** in v1, ACE results are pre-seeded into the enriched model cards as a static snapshot (D66). In v2, the live ACE MCP integration (issue #62). *Fact:* ACE has no MCP server yet |
 | 6 | How cost, quality and time are weighed against each other | **Deferred by the operator (2026-11-24):** define later; open |
 | 7 | Measuring power draw per setup | **Decided:** measurement in v2; v1 uses static power values pre-seeded per profile (D62) |
@@ -1232,6 +1232,8 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D96 | 2026-11-24 / 14 | An `auto-*` session without a lease (new or evicted) is placed afresh at dispatch. Tiers `auto-32k`, `auto-65k` and `auto-128k`. The trivial rule: local servers first, external ones only for clients that allow it | **proposal:** pulls one forced switch (decision 3a) into v0.5. The stub's small profiles have 32,768-token windows, so `auto-65k` alone could never use them | §13.1 |
 | D97 | 2026-11-24 / 14 | Dispatch places every placeable request in priority order, so a request blocked on one server doesn't hold up one that another server can take. Profiles being drained for a higher-priority waiter are reserved | **analysis (proposal):** without the reservation, the first evicted session could re-take its own profile and undo the eviction. That gap predates round 14 | §13.1 |
 | D98 | 2026-11-24 / 14 | Round-14 budget cuts: no CI in v0.5; the stub drops prompt-size prefill, its seed and the `active ⇄ idle` states; DEALER streams only; the ≥ 90 override of M moves to v1; no dashboard styling | **proposal:** make room for the Nebius work within the 6-hour budget (D73) | §13.1 |
+| D99 | 2026-11-24 / 15 | API first: the DEALER and DECK APIs are defined before any code, in OpenAPI. Each service shows its API in Swagger UI, and clients are generated from the definitions. It's the first v0.5 task, and it reverses deck#2's code-first plan (a document generated from hand-written DTOs) | **operator** | §13.2 |
+| D100 | 2026-11-24 / 15 | How D99 is built: one hand-written OpenAPI 3.0.3 YAML per service, which is also the static document Swagger UI shows (springdoc); the OpenAPI Generator Gradle plugin validates it and generates Spring server interfaces and models, plus Java RestClient clients (DEALER's DECK client, the demo driver's DEALER client); DEALER keeps a pinned copy of DECK's document. No generated client for: the streaming chat code (described in the documents, hand-written over generated models), the dashboard's one `fetch`, and agents and SDKs (they use DEALER as an OpenAI-compatible endpoint) | **proposal** (applied to the backlog, awaiting confirmation): generator support for SSE wasn't found for Java or Spring, and a JavaScript client needs a JavaScript build | §13.2 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1499,6 +1501,60 @@ stub. *Why:* a hackathon requirement.
   `nebius/…` model instead (saves about 0.3 h). The story then loses "the manager decides", but keeps
   Nebius, the eviction and the egress policy.
 
+## 13.2 API first (fifteenth round, 2026-11-24)
+
+**Decided (D99, operator):** the DEALER and DECK APIs are defined before any code, in OpenAPI. Each
+service shows its API in Swagger UI, and clients are generated from the definitions, not written by
+hand. It's the first v0.5 task. It reverses deck#2's earlier plan, where the document was to be
+generated from hand-written Java DTOs.
+
+**How (D100, a proposal applied to the backlog):**
+- One hand-written OpenAPI 3.0.3 YAML document per service, at `src/main/resources/static/openapi.yaml`.
+  The same file is the generator's input and the document Swagger UI shows. 3.0.3 rather than 3.1
+  because generator support for 3.1 is less complete (*my understanding, not checked*).
+- The OpenAPI Generator Gradle plugin validates the document and generates code in `./gradlew build`:
+  - Spring server interfaces and models in both services; the generated models are the only DTOs;
+  - Java clients with the `restclient` library: DEALER's DECK client, and a DEALER client for the
+    demo driver's state checks.
+- DEALER keeps a copy of DECK's document (`api/deck-openapi.yaml`) that names the deck commit or tag it
+  came from.
+- Swagger UI comes from springdoc, pointed at the static document rather than one inferred from code.
+- **No generated client for:**
+  - the streaming chat code: the documents describe it fully, but the streaming is hand-written over
+    the generated models;
+  - the dashboard's single `fetch`, since a generated JavaScript client needs a JavaScript build;
+  - agents and SDKs, which use DEALER as an OpenAI-compatible endpoint (§1).
+
+**Checked 2026-11-24:**
+- springdoc can show a static document instead of a generated one: set `springdoc.swagger-ui.url` to
+  the file, placed in `src/main/resources/static`
+  ([springdoc FAQ](https://springdoc.org/faq.html)).
+- OpenAPI Generator's `java` generator has a `restclient` library (Spring RestClient)
+  ([java generator](https://openapi-generator.tech/docs/generators/java/)). The Gradle plugin has
+  `openApiGenerate` and `openApiValidate` tasks ([plugins](https://openapi-generator.tech/docs/plugins/)).
+- I found SSE (`text/event-stream`) support documented only for the C++ `cpp-boost-beast` client
+  generator, not for the Java or Spring generators. Not finding it isn't proof that it's absent, but
+  it's why the streaming code is the exception.
+- *Not checked:* the `spring` generator options named in the issues (`interfaceOnly`,
+  `useSpringBoot3`, `useTags`) are from memory.
+
+**Backlog changes:**
+- **New:** dealer#35, "API first" (must, 0.45 h, the first task). It holds the shared conventions and
+  the DEALER document (chat completions, models, the dashboard's state endpoint, a bearer scheme), and
+  deck#2 is its sub-issue.
+- **deck#2** is rewritten as the DECK document, spec first (0.25 → 0.45 h).
+- **dealer#4** calls DECK through the generated client (0.35 → 0.25 h).
+- **dealer#5, #8 and #9** build on the DEALER document. #9's scenario runner becomes a small Java
+  program: an OpenAI SDK for the agents, and the generated DEALER client for its state checks.
+- **dealer#28:** the two documents head the preparation list.
+- Both v0.5 milestone descriptions; the board has 58 items, with dealer#35 and deck#2 at the top.
+
+**Budget:** the open v0.5 musts are **7.75 h against 6 h** (from the board; 7.2 h before this round).
+Writing the documents is about 0.5 h of that (*an estimate*). If the rules allow preparation, they're
+the best thing to prepare, since everything else is built on them. That makes the preparation about
+1.05 h and leaves about 6.7 h of work, so expect to apply cut 2 (the re-placement) and probably cut 3.
+Whether a specification counts as prior work is for the rules to say.
+
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
 Decided (D71). It applies to the hackathon pitch, the repo descriptions and the READMEs:
@@ -1667,9 +1723,14 @@ citation stands (only its wording was clarified).
   `./gradlew build` pass.
 - **Board:** 57 items. The open v0.5 musts are 23 issues totalling **7.2 h** (from the board).
 
-**v0.5 critical path** (revised in round 14; it assumes the dealer#28 pre-work is done):
-skeletons → contract DTOs with the cloud fields → stub capacity model + leases → fake SSE stream →
-external catalogue + leases → Nebius passthrough.
+**Round 15 (2026-11-24): API first** (§13.2, D99–D100): new dealer#35 (the first task; deck#2 is its
+sub-issue); deck#2 rewritten spec first; dealer#4, #5, #8, #9 and #28 updated; the musts are now
+**7.75 h** (24 issues, from the board).
+
+**v0.5 critical path** (revised in rounds 14 and 15; it assumes the dealer#28 pre-work is done):
+the two OpenAPI documents (dealer#35, deck#2) → skeletons with code generation and Swagger UI → stub
+capacity model + leases → fake SSE stream → external catalogue + leases → Nebius passthrough.
+If the documents can't be prepared beforehand, add about 0.5 h to the first checkpoint.
 - **Checkpoint at 2.5 h:** curl streams through a lease from both servers.
 - Then clients (with `externalRouting`) + sessions → DECK client for two servers → streaming
   passthrough with usage and cost → queue + dispatch → eviction with reservations and requeue →
@@ -1702,6 +1763,6 @@ no CI, no styling.
 - whether the rules allow preparation before the clock starts: since round 14, that's what makes the
   musts fit;
 - a new Nebius API key, the demo models and a smoke test (deck#20);
-- confirmation of the round-14 proposals D92–D98;
+- confirmation of the round-14 proposals D92–D98 and the round-15 proposal D100;
 - confirming v1's scope (dealer#32).
 
