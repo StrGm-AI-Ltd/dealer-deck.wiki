@@ -3,7 +3,8 @@
 
 > [!NOTE]
 > **Public edition of the design document, exported from the author's notes on 2026-11-24.**
-> - Nothing here is implemented yet. v0.5 is being built at a hackathon on 2026-11-25 (§13.0).
+> - Nothing here is implemented yet. v0.5 is being built at a hackathon on 2026-11-25 (§13.0). The
+>   backlog is tracked in the repos' issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
 >   research notes. The figures quoted here are copied from them.
 > - "The operator" means the project's author. Decisions are recorded per round, with their reasoning, in
@@ -80,6 +81,19 @@
 > - priority ≥ 90 overrides the eviction budget;
 > - the external server uses native adapters internally, behind OpenAI-compatible traffic to DEALER;
 > - the v0.5 stack is **Java 21 / Spring Boot 3**.
+>
+> **Published 2026-11-24:** a **public edition** of this note is the
+> [Design page in the dealer wiki](https://github.com/StrGm-AI-Ltd/dealer/wiki/Design). The
+> [deck wiki's Home](https://github.com/StrGm-AI-Ltd/deck/wiki) points to it.
+> - The public edition omits §12, removes the LAN IP, turns vault links into plain text and callouts
+>   into GitHub alerts.
+> - **This note stays the source of truth.** The wiki copy is a manual export, so re-export it after
+>   changes.
+>
+> **Milestones (2026-11-24):** `v0.5` (due 2026-11-25, the hackathon), `v1` and `v2` exist in both
+> [dealer](https://github.com/StrGm-AI-Ltd/dealer/milestones) and
+> [deck](https://github.com/StrGm-AI-Ltd/deck/milestones). Their descriptions mirror §13 / §13.0, with v1
+> marked as proposed scope.
 >
 > §4, §5.2 and §6 are analysis of that design: **proposals, not decisions**. Claims there that rest on
 > reasoning rather than a sourced fact are labelled inline.
@@ -1273,6 +1287,15 @@ This section is kept in the author's private notes.
 
 **Tech stack: decided (D90): Java 21 / Spring Boot 3,** the operator's fastest stack and the same as ACE's.
 
+**Backlog alignment (2026-11-24, after the product-owner review, §16):**
+- The v0.5 demo runs on **one** stub server with three profiles (D83). The server list stays configurable.
+- The demo uses timer values of M ≈ 15 s and N ≈ 10 s, and M starts at `ready` (D77).
+- The scheduler is split into queue + dispatch (dealer#6), eviction + requeue (dealer#26) and timers
+  (dealer#27).
+- The should-haves are now judge-facing (dealer#29–#31). The former shoulds (time-slicing, queue TTL,
+  lease cap) moved to v1.
+- Estimates are on the issues. The cut order and checkpoints are in §16.
+
 **OpenAI-compatible endpoints for cloud vendors (D86): what could bite.** Checked 2026-11-24 against
 vendor docs and forums:
 - **Anthropic** ([OpenAI SDK compatibility](https://platform.claude.com/docs/en/api/openai-sdk)):
@@ -1382,7 +1405,7 @@ Decided (D71). It applies to the hackathon pitch, the repo descriptions and the 
 
 ## 15. Design review summary (2026-11-24)
 
-An independent review agent, briefed as an expert software architect plus an expert AI engineer,
+An independent design review, from the perspectives of an expert software architect and an expert AI engineer,
 assessed the design against best practice for correctness, completeness and clarity. It worked
 read-only. It checked claims against this note, the cited wiki notes and the installed Pi 0.85.1. It ran
 before D66, so it doesn't cover it.
@@ -1450,4 +1473,78 @@ before D66, so it doesn't cover it.
 - **Questions answered:** 1 (D75), 2 (D84), 4 (D79), 5 (D81), 6 (D85), 7 (D73/D83), 8 (D86).
 - **Question 3** (eviction budget vs. priority ≥ 90): decided (D88), priority ≥ 90 overrides the budget.
 - **Still open:** the MEDIUM/LOW findings (SA4, SA7, SA9, SA10, AI6–AI8, AI10).
+
+## 16. Backlog, project board and product-owner review (2026-11-24)
+
+**Where the work lives:**
+- Issues: [`StrGm-AI-Ltd/dealer`](https://github.com/StrGm-AI-Ltd/dealer/issues) and
+  [`StrGm-AI-Ltd/deck`](https://github.com/StrGm-AI-Ltd/deck/issues), in the milestones `v0.5`
+  (due 2026-11-25), `v1` and `v2`.
+- The cross-repo board is [StrGm-AI-Ltd project 4](https://github.com/orgs/StrGm-AI-Ltd/projects/4), with
+  the fields Release, Priority and Estimate (h).
+- Every issue has: Why / Scope / Acceptance criteria / Design references (§ and Dnn) / Depends on (with
+  cross-repo links) / Notes.
+- Labels: `priority: must|should` (v0.5 only), `component: *`, and `Epic` for v1 issues to split after
+  scope confirmation.
+- Every milestone description carries a definition of done.
+
+**The product-owner review** (an independent expert review of the issues and timelines; 4 HIGH, 8 MEDIUM,
+8 LOW findings).
+- *Verdict:* well written, but not delivery-ready.
+- *What it found:* the two-stub setup could skip the eviction; the default timers couldn't play out in a
+  3-minute demo; nothing said how dealer obtains deck; v0.5 was over-scoped (~7–8 h); priority labels,
+  estimates and release work were missing; v1 was a large, undated epic.
+
+**All findings were applied on 2026-11-24, with one exception:**
+
+| Finding | Fix |
+|---|---|
+| H1: two stubs could skip the eviction | One stub (dealer#4, #9); dealer#7's citation fixed |
+| H2: timers too long for the demo | Demo values M ≈ 15 s / N ≈ 10 s (dealer#9); M starts at `ready` (dealer#27) |
+| H3: how dealer gets deck | `demo.sh` uses a `../deck` checkout at tag `v0.5.0` (dealer#9) |
+| H4: over-scoped | Relaxed ACs (generated OpenAPI, curl + one SDK, no ±10% check, one eviction scenario); estimates on every v0.5 issue |
+| M1: labels, board, video bundled with slides | Labels and the project board; video split out (dealer#29) |
+| M2: dealer#6 too big | Split into #6 / #26 / #27 |
+| M3: dependency problems | deck#4 merged into deck#3 (closed); dealer#2's ordering criterion moved to #6; dealer#9→#7 and #11→#10 removed; the time factor is built first (deck#6) |
+| M4: shoulds not judge-facing | Judge-facing shoulds (dealer#29–#31); dealer#12–#14 moved to v1; "unfinished shoulds move to v1" rule |
+| M5, L7: release and deadline | dealer#28, the release and submission checklist (rules, deadline, rehearsal, backup recording, `v0.5.0` tags, pre-hackathon SSE spike) |
+| M6: v1 undated epic | dealer#32 "Confirm v1 scope" (target 2026-11-28), then v1.0/v1.1; epics labelled |
+| M7: decided but missing | dealer#33 move-session + per-session stats; deck#19 stub as contract fixture; ACE issue StrGm-AI-Ltd/agentic-coding-evaluation#724; D32 added to dealer#16; dealer#22 dependencies |
+| M8: hidden dependency, weak AC | dealer#19 → #21, with a concrete 4-profile AC |
+| L1: undecided content not marked | "Proposed" notes (deck#12 SA9, dealer#21 SA10, dealer#22 method, dealer#15) |
+| L2: citations and links | Fixed (dealer#7; issue numbers in deck#2, dealer#5); architecture diagram in deck#7 |
+| L3: stub windows unspecified | Small 32,768, large 131,072 (deck#3) |
+| L4: untestable ACs | Given/When/Then in dealer#16, #17, #21 |
+| L5: no definition of done | Added to all six milestones |
+| L6: over-specification | dealer#25 → #26; `expired` dropped from v0.5 (deck#3) |
+| L8: "design review" wording on the public wiki | Reworded in the public edition |
+
+**Not changed:** part of L2 claimed deck#6 wrongly credits time compression to review SA10. SA10's own
+recommendation does name "a time-compressed demo" (DEALER + DECK Design Review (2026-11-24)), so the
+citation stands (only its wording was clarified).
+
+**v0.5 critical path, from the review** (estimates are the review's judgement): skeletons → contract DTOs →
+capacity model + leases → fake SSE stream with the time factor.
+- **Checkpoint at 2.0 h:** curl streams from the stub through a lease.
+- Then auth + sessions → DECK client → streaming passthrough → queue + eviction + timers.
+- **Checkpoint at 4.0 h:** an eviction works end to end.
+- Then dashboard → demo driver → rehearse, record, tag → READMEs + slides → 0.3 h buffer.
+
+**Cut order:**
+1. shoulds and the video;
+2. a second stub (not planned any more);
+3. auto-65k (a conscious deviation from D83 if dropped);
+4. heavy ACs;
+5. non-streaming completions;
+6. the ≥ 90 override and extra scenarios;
+7. CI;
+8. dashboard styling.
+
+**Never cut:** eviction + requeue, the live dashboard, the one-command demo, the README framing, the
+slides.
+
+**Open:**
+- the hackathon's submission deadline (dealer#28);
+- whether the rules allow preparation before the clock starts;
+- confirming v1's scope (dealer#32).
 

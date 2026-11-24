@@ -11,6 +11,10 @@ serving profile, cost and quality measured by ACE.
   (D1–D90, with reasoning), prior art and how this design differs, the release plan (v0.5 hackathon
   scope), and a design-review summary.
 
+## Planning
+- Issues in [dealer](https://github.com/StrGm-AI-Ltd/dealer/issues) and [deck](https://github.com/StrGm-AI-Ltd/deck/issues), grouped into the milestones `v0.5`, `v1` and `v2`
+- Cross-repo [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) with Release, Priority and Estimate fields
+
 ## Status
 Design stage. **v0.5** is being built at a hackathon on 2026-11-25: a DEALER core plus a DECK stub, with
 a live dashboard and a priority-eviction demo. See Design §13.0.
