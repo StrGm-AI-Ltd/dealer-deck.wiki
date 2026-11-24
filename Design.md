@@ -1,0 +1,1453 @@
+
+# DEALER + DECK: Design
+
+> [!NOTE]
+> **Public edition of the design document, exported from the author's notes on 2026-11-24.**
+> - Nothing here is implemented yet. v0.5 is being built at a hackathon on 2026-11-25 (§13.0).
+> - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
+>   research notes. The figures quoted here are copied from them.
+> - "The operator" means the project's author. Decisions are recorded per round, with their reasoning, in
+>   §9.
+
+# DEALER + DECK: a routing gateway over every registered LLM provider
+
+> [!TIP]
+> **Name chosen 2026-11-24 (ninth round): **DEALER + DECK****
+> - **DEALER** (*Dynamic Engine for Allocating LLM Execution Resources*) is the router, called "the
+>   manager" or "the model provider manager" in older sections of this note.
+> - **DECK** is the pool of LLM servers it deals from: local and external, all behind one interface.
+> - Pitch line: *"ACE tells you which cards win; DEALER deals them from the DECK."*
+> - The file keeps its old name, so existing `Model Provider Manager` links still resolve.
+
+> [!NOTE]
+> **Status (2026-11-23): idea / design stage**
+> Nothing is built yet; the repos exist (D67). **§2 and §5.1 record the operator's own design decisions**, made
+> over twelve rounds on 2026-11-23/24:
+> - the second round settled §7's decisions 1–3 and made multi-user authentication a day-one requirement;
+> - the third round defined the local model server (§5) and settled decision 4;
+> - the fourth round made the session header required (§4.1);
+> - the fifth round made concurrency a per-model attribute and gave external providers the same
+>   interface (§5.1);
+> - the sixth round (§5.1) settled serving profiles and the Mac joining the pool. It added request
+>   urgency with lease eviction, a router-level queue, external spend caps and quality sources, and a
+>   unified interface over a *list* of LLM servers. §5.3 sets out the open lease and preemption options.
+>
+> - the seventh round (2026-11-24, §5.1) settled the lease rules, eviction points, fallbacks, shedding and
+>   **multilevel prioritisation**, and deferred caching and guardrails (§10).
+>
+> The operator plans to present and develop the idea at a hackathon; §8 compares it with prior art.
+> **§9 is the consolidated decision record, with the reasoning behind each decision.**
+>
+> The **eighth round** (2026-11-24, §5.1) did several things:
+> - replaced the user/agent split with one **per-client priority** (1–100, default 50);
+> - settled the queue TTL, the lease defaults to be configured, OAuth2 + API keys, and v1 dashboards;
+> - deferred ACE MCP and power measurement to v2 (§10).
+>
+> §5.5 proposes default values, and §11 proposes names.
+>
+> The **ninth round** (2026-11-24) did the following:
+> - confirmed that only client priority evicts, and that client priority always ranks above request
+>   priority;
+> - defined "model card" as the server's own enriched record;
+> - put pre-seeded static power values into v1;
+> - accepted §5.5's defaults;
+> - moved benefit-driven mid-session switching to v2, to be designed for now;
+> - chose the name **DEALER + DECK**.
+>
+> The **tenth round** (2026-11-24) brought the ACE link into v1: ACE results are pre-seeded into the
+> enriched model cards, and only the *live* MCP integration stays in v2.
+>
+> The **eleventh round** (2026-11-24) did the following:
+> - created the public repos `StrGm-AI-Ltd/dealer` and `StrGm-AI-Ltd/deck`;
+> - fixed **v0.5 as the hackathon release (2026-11-25)**, with the demo moment and a mock DECK;
+> - added ACE benchmarking DEALER's `auto` mode to the plan;
+> - set the pitch framing.
+>
+> §13 is the release plan and scoping round, §14 the pitch and description guidance, and §15 the
+> design review summary.
+>
+> The **twelfth round** (2026-11-24, §5.1) did the following:
+> - accepted most of the review's fixes;
+> - cut v0.5 to **6 hours of hackathon work on a DECK stub** (§13);
+> - made **external routing disabled by default per client** (D79);
+> - gave **ACE runs exclusive leases** (D75);
+> - chose **time-slicing** for equal priorities.
+>
+> A consistency pass aligned older sections with the current decisions, and §0 adds a glossary. The full
+> review is filed as DEALER + DECK Design Review (2026-11-24).
+>
+> The **thirteenth round** (2026-11-24, §5.1) did the following:
+> - priority ≥ 90 overrides the eviction budget;
+> - the external server uses native adapters internally, behind OpenAI-compatible traffic to DEALER;
+> - the v0.5 stack is **Java 21 / Spring Boot 3**.
+>
+> §4, §5.2 and §6 are analysis of that design: **proposals, not decisions**. Claims there that rest on
+> reasoning rather than a sourced fact are labelled inline.
+
+The Model Provider Manager is an OpenAI-compatible gateway between LLM clients and every registered
+model provider:
+- **Clients:** coding agents such as Pi now, a software factory later.
+- **Providers:** local ones (oMLX on the Mac, the BC-250 boards in their various configurations) and
+  external cloud/frontier APIs.
+
+It either forwards to a model the client names, or chooses the provider and model itself. In the second
+case it keeps a session on one provider while re-checking whether that is still the right choice.
+
+It is also called the "cluster manager". It refines the "cluster management / power-aware API proxy"
+item on BC-250 Todo List, and splits it in two.
+
+## 0. Glossary (added 2026-11-24)
+
+Older sections use some of these terms loosely ("provider", "manager", "model"). Where they conflict,
+these meanings apply:
+
+| Term | Meaning |
+|---|---|
+| **DEALER** | The router. Older text calls it "the manager", "the model provider manager" or "the router" |
+| **DECK** | The set of LLM servers DEALER federates (D26) |
+| **LLM server** (DECK server) | One server implementing the unified interface. The **local** implementation owns hardware; the **external** one fronts cloud APIs. Older text sometimes says "provider" for this |
+| **Cloud vendor** | A company behind an external API (OpenAI, Anthropic, Google), reached only through the external LLM server |
+| **Model** | The weights and their name only, e.g. `Qwen3.6-35B-A3B` |
+| **Profile** (serving profile) | Model + quant + engine + topology + context size, with its attributes. The catalogue unit (D17) |
+| **Model card** | An LLM server's enriched record for a model and its profiles (D61): ACE results pre-seeded in v1 (D66), static power values (D62) |
+| **Worker** | One physical unit on a local server: a BC-250 board or the Mac. A profile may span several workers (D23) |
+| **Client** (principal) | An authenticated identity (API key, or OAuth2 from v1) with a priority in DEALER's database. Humans and agents aren't distinguished (D41) |
+| **Session** | One conversation, identified by (client, `X-Session-Id`) (D14) |
+| **Lease** | A session's hold on a profile on an LLM server, following the lease state machine (D77) |
+| **Request** | One `/v1/chat/completions` call within a session, optionally carrying a request priority (D43) |
+| **Virtual model** | A name DEALER advertises that maps onto many profiles, e.g. `auto-65k` (D81) |
+
+## 1. Architecture: three separate components
+
+| Component | Owns | Talks to |
+|---|---|---|
+| **Local model server** | The hardware: power, Wake-on-LAN, standby, and the BC-250 configuration. Offers **many models through one OpenAI-compatible endpoint**, and configures the hardware under the hood for whichever model is requested (§5). | Serves the manager, and ACE directly; publishes a capacity-aware catalogue with per-model cost, speed and limitations. |
+| **DEALER** (the router) | Client registry with priorities, dynamic model catalogue and virtual models, routing (explicit and `auto`), session stickiness, leases, the request queue. | Clients in front; **a list of LLM servers** behind, local and external, all through one unified interface (D26). Reads quality data from the servers' model cards: ACE results pre-seeded in v1 (D66), live ACE MCP in v2. |
+| **External LLM server** (DECK) | Access to cloud vendors through OpenAI-compatible endpoints (D86), with rate limits and spend caps (D24). | Serves DEALER. Publishes model cards (D54, D61). |
+| **Clients** (Pi, software factory) | The actual work. | The manager only. |
+
+> [!NOTE]
+> **Settled 2026-11-23 (third round): one endpoint, not one per setup**
+> An earlier reading of the operator's "a dedicated server for the various BC-250 setups" was that each
+> hardware setup gets its own endpoint. **The operator rejected it.** There is one local model server with
+> one OpenAI-compatible endpoint offering different models, and the hardware setup is an internal detail
+> the server chooses per requested model. See §5.
+
+## 2. The operator's design (decided 2026-11-23)
+
+**Providers and attributes**
+- Any provider registered with the manager is eligible, local or external. The manager is explicitly
+  **not limited to local LLMs**.
+- Each provider's configuration carries the attributes the manager uses to choose the best option for a
+  request. Examples: cost per token, prefill speed, generation speed. The list is open-ended.
+- The manager can also use **ACE's data on how different models perform on different task types**
+  when selecting a model.
+
+**Two routing modes**
+1. **The client names the model.** It picks from a **dynamic** list of available models that the manager
+   publishes. The list really is dynamic because the hardware is shared between configurations: a small
+   model normally served by one BC-250 can be unavailable while the 2 × BC-250 setup serves a larger one.
+2. **The manager decides.** The client names no model. The manager picks the provider and model from:
+   - the request itself
+   - inference prices
+   - which local workers are available
+   - similar signals
+
+   How the choice is kept:
+   - Usually it's made **once, at the start of the client's session**, and later requests stay on the
+     same provider.
+   - The manager doesn't stick blindly. **A quick decision model re-checks every Nth request.** The
+     manager re-routes to a better provider when the current one is no longer a good fit **and** the
+     cost of switching (e.g. redoing the prefill) is worth it.
+     - *Now:* in v1 the re-check covers only the forced cases (unavailable, D35; much slower, D37).
+       Benefit-driven switching is v2 (D64).
+
+**Who calls whom**
+- **ACE does not call the manager.** ACE talks to providers directly: routing logic in the path would
+  mix routing quality into the model scores. That's why ACE needs direct access to the local model
+  server (§5), bypassing the manager.
+- **The manager may call ACE** for model performance stats. ACE's MCP server is the natural channel.
+  - *Now:* the LLM servers carry ACE data in their model cards and DEALER reads the cards (D25, D61,
+    D66). The live MCP link is v2. See D6 in §9.
+- **Clients:** coding agents (Pi now) and, later, a software factory. The software-factory idea is
+  separate and not yet written up; background is in Dark Factory (software).
+
+**Hardware is not the manager's job**
+- The manager does not wake BC-250 boards, or switch them off when idle to save electricity. That belongs
+  to a dedicated model server.
+- The manager may **signal** that a provider won't be needed for a while, for example when its queue
+  holds only requests better suited to a frontier external model. The model server then decides whether
+  to power down the power-hungry boards: all of them, or all but one, kept on standby for quick
+  responses.
+  - *Now:* signals are replaced by leases (§5.2 item 4, D22, D30). The server sees directly which
+    hardware is wanted.
+- This replaces the single-service shape of the BC-250 Todo List item, which put the API proxy and
+  power control in one service.
+
+**Second round (decided 2026-11-23)**
+- **Session identity uses whatever the client provides.** When the client sends a session header, the
+  session is identified by **both the header and the prefix hash**. Without the header, it is identified
+  by the hash alone. (§4.1 covers what follows from this.) *Superseded in the fourth round, below: the
+  header is now required.*
+- **Multi-user, with proper authentication, from the very beginning.** The operator marked this
+  **IMPORTANT**: it is a day-one requirement, not a later retrofit. (§4.10.)
+- **No blanket local-only default for `auto`.** The configuration stays flexible. The manager picks the
+  provider from its attributes, including **estimated cost**. A local provider's cost is **derived from
+  the configured electricity price**. (§4.9; data egress is discussed in §4.3.)
+- **Switching happens mainly at compaction and task boundaries.** In the operator's words, "in most cases,
+  yes". So boundary switching is the default, and a mid-session switch is an exception, not ruled out.
+  Which exceptions apply is still open (§7, decision 3a).
+
+**Fourth round (decided 2026-11-23)**
+- **The session header is required.** This replaces the second-round rule ("header + hash, or the hash
+  alone"). The operator accepted two problems with hash-only identity (§4.1):
+  - compaction resets a hash-only session;
+  - identical starts collide.
+
+## 3. Constraints already recorded in the wiki
+
+These numbers come from existing notes. All are measured, so they can serve as starting values for a
+first provider registry:
+
+| Provider (setup) | Model | Prefill | Decode | Context | Source |
+|---|---|---|---|---|---|
+| oMLX, Mac (36 GB M3 Pro) | `Qwen3.6-35B-A3B-MLX-4bit` | 703.86 t/s | 46.96 t/s | — | BC-250 LLM Inference Benchmarks §8 |
+| oMLX, Mac | Qwen3.8-27B (dense) | ~76 t/s | 17–19 t/s | 65,536 | Agentic Coding Evaluation (ACE) §1 |
+| llama.cpp (Metal), Mac, single node | `Qwen3.8-Flash-Next` | 227.4 t/s | 17.0–17.4 t/s | 262,144 (full trained max) | BC-250 LLM Inference Benchmarks §9 |
+| 1 × BC-250 | `Qwen3.6-35B-A3B-IQ2XXS-Q2K-Q8` | 673.1 t/s | 73.65 t/s; ~50–60 t/s under real agentic load | — | BC-250 LLM Inference Benchmarks §2, §8 |
+| 2 × BC-250, llama.cpp RPC | `Qwen3-Coder-30B-A3B-Instruct-Q5_K_S` | 628.5 t/s | 57.0 t/s | 65,536 | BC-250 LLM Inference Benchmarks §6a |
+| 2 × BC-250, q36 distributed | `Qwen3.6-35B-A3B q4` | 404.06 t/s at 16k → 103.31 t/s at 246k | — | ~250k (95.4% of 262,144) | BC-250 LLM Inference Benchmarks §6j |
+
+Other recorded constraints:
+- **Today each local provider serves one request at a time,** but that's a configuration choice, not a
+  hardware limit. The BC-250 deployment was set to `-np 1` to save memory. llama-server's own default,
+  `-np -1`, is hard-coded to 4 slots with a unified KV cache (`server.cpp` `server_prepare_params()`,
+  lines ~126-127). Source: BC-250 q4_0 KV Cache Does Not Fix OOM Under Long Agentic Sessions §9.
+  Concurrency is now a per-model attribute (§5.1, fifth round).
+- **MTP must stay off for tool-calling workloads.** Decode collapses 10–133× at tool-call boundaries.
+  This is a server-config rule the model server must follow. Source:
+  BC-250 LLM Inference Benchmarks §3.
+- **Speed isn't constant.**
+  - The same MoE decodes at 79 t/s in a synthetic test but 50–60 t/s under real agentic load.
+  - q36 prefill on the dense 27B falls from 114 to 37 t/s across a context sweep.
+  - Source: BC-250 LLM Inference Benchmarks §2, §6g.
+- **1 × BC-250 and 2 × BC-250 are different providers, not interchangeable.** Splitting a model that fits
+  on one board costs about 19–27% of decode speed. Source:
+  Two BC-250 Boards — Distributed llama.cpp Inference §14.
+- **Pi sets its compaction trigger from the configured window**: `contextWindow − 16384`. Source:
+  BC-250 q4_0 KV Cache Does Not Fix OOM Under Long Agentic Sessions §14e; mechanism in
+  Pi Agent Context Compaction.
+- **oMLX's prefix cache** works on exact token prefixes in 2,048-token blocks. Source:
+  Subagents and the Prefix Cache, Speeding Up Local Models on oMLX.
+- **Wake-on-LAN works on both boards.** Source: BC-250 Remote Power Switching. **No cold-start time
+  (boot + model load) is recorded anywhere in the wiki.** The model server will need one to publish
+  "available in ~N min".
+
+## 4. Analysis: where the design needs decisions (proposals)
+
+**4.1 The API has no sessions.** OpenAI-compatible requests are stateless: each one resends the whole
+history. So the manager must work out which session a request belongs to. Two options:
+- a header supplied by the client;
+- a hash of the first few messages (system prompt + first user turn).
+
+The hash keys on exactly what the prefix cache keys on.
+
+> [!IMPORTANT]
+> **Superseded 2026-11-23 (fourth round): the header is required**
+> The second-round rule below ("both when the header exists, the hash alone otherwise") was replaced
+> once its consequences were laid out. Requests must carry the session header. The analysis that led
+> there is kept below the callout.
+>
+> **Session identity = (authenticated principal, session header).** The prefix hash is no longer part of
+> the identity. It stays useful as a *signal*: under one header, a changed prefix marks a compaction
+> boundary.
+>
+> **What "required" means in practice** (proposals; §7 decision 1a):
+> - **Rejection.** A request without the header gets a clear OpenAI-style `400` that names the header.
+>   This applies in both routing modes, because an explicit-model session still needs an identity for
+>   its lease on the model server (§5.2, item 4) and for per-session accounting.
+> - **One name.** `X-Session-Id`, the same name Pi's own extension docs use (below).
+> - **The value must be unique per session, not per client.** A static header in a client's config would
+>   give every session of that client the same ID, which brings the collision problem back.
+> - **The value is opaque, with a length limit.** It is scoped to the principal, so one user can't attach
+>   to another user's session by guessing its ID.
+>
+> **Pi can do this, checked against the installed Pi (`@earendil-works/pi-coding-agent` 0.85.1):**
+> - On its own, Pi sends a session header only to the opencode provider: `x-opencode-session` in
+>   `dist/core/provider-attribution.js`, `getSessionHeaders()`. A generic OpenAI-compatible provider gets
+>   none.
+> - Its extension API has a `before_provider_headers` hook that can add headers to every provider request
+>   (`docs/extensions.md:687-703`). The docs' own example is exactly this case:
+>   `event.headers["x-session-id"] = ctx.sessionManager.getSessionId();`.
+>
+>   So Pi needs only a small extension. **Corrected 2026-11-24:** Pi can also send the header from config
+>   alone. `compat.sendSessionAffinityHeaders: true` plus `sessionAffinityFormat: "openrouter"` makes it
+>   send `x-session-id` (`docs/models.md:480-481`, checked against the installed Pi). This works only
+>   when caching is enabled. An extension is then needed only for `X-Request-Priority`. That the ID
+>   survives compaction is *an inference*: compaction
+>   records are entries inside the same session (Pi Agent Context Compaction). Whether a resumed
+>   session (`--continue`) keeps its ID is *not checked*.
+> - Static `headers` in `models.json` (env interpolation, `!command`, resolved at request time per
+>   `docs/models.md`) carry no session context, so they're not the right tool.
+
+**Decided in the second round, superseded above: use both when the header exists, the hash alone
+otherwise.** What follows from that rule:
+- **The hash must cover the first user turn, not just the system prompt.** Agents of one type share an
+  identical system prompt, so hashing the system prompt alone would merge every session into one.
+- **Compaction changes the hash.** Pi replaces everything before `firstKeptEntryId` with an LLM summary
+  and keeps only the most recent entries verbatim (Pi Agent Context Compaction), so the original first
+  user turn disappears. The resulting behaviour (*reasoning from that mechanism, not observed*):
+  - A **hash-only** session looks like a brand-new session after compaction. Routing re-evaluates
+    naturally at exactly the point §2 chose for switching, but continuity is lost: request counters, cost
+    totals and the routing history all reset.
+  - A **header** session keeps its continuity. Compaction is then detectable as "same header, prefix
+    changed", which is how a stateless API can see a compaction boundary at all.
+- **Identical starts collide in hash-only mode.** Two sessions with the same system prompt and the same
+  first message share one identity, for example a software factory running the same task twice in
+  parallel. They then share routing state. Sharing a prefix cache is harmless and even helpful, but
+  counters and budgets get mixed. **Proposal:** programmatic clients such as the factory should always
+  send the header.
+- **The principal is part of every key** (§4.10). The full key is (authenticated principal, header if
+  present, prefix hash), so two users can never share a session.
+
+**4.2 The cost of switching is arithmetic, not judgement.** Because requests are stateless, switching
+only loses the old provider's prefix cache. The new provider has to prefill the whole history once.
+- **Cost of a switch** ≈ history tokens ÷ the new provider's prefill rate at that context size, plus the
+  input-token price for a paid provider.
+- **Worked example** from §3's numbers (*arithmetic, not measured*): re-prefilling 50k tokens takes about
+  80 s on the 35B-A3B MoE (oMLX or dual BC-250), but about 11 min on the dense 27B under oMLX (~76 t/s).
+  Prefill rates fall as context grows, so these are best cases.
+  - **Corrected 2026-11-24 (design review, §15):** the ~80 s figure used prefill rates measured on ~10k
+    prompts. The only long-context dual-board measurement is 297.8 t/s at 49,152 tokens
+    (BC-250 LLM Inference Benchmarks §6j), which gives **~168 s**. The dense-27B figure stands.
+- **Consequence:** switching gets more expensive the longer a session runs.
+- ~~**Compaction and task boundaries are near-free switch points.**~~ **Withdrawn 2026-11-24 as
+  overstated (design review, §15): they're *cheaper*, not free.**
+  - The old provider still holds Pi's ~17.7k-token preamble in cache and a new one doesn't
+    (Pi Agent Context Compaction). That's ~3.7 min of extra prefill on the dense 27B under oMLX.
+  - Pi's own compaction call also changes the prefix, so "prefix changed" fires twice per compaction.
+  - Better: compare the *uncached* tokens on the current vs. the target provider (from the common-prefix
+    length), and switch only after the compaction call has finished.
+- **Proposal:** re-evaluate at those boundaries by default, not only every Nth request.
+
+**4.3 Hard constraints vs. scores.** Split the provider attributes into two kinds:
+- **Hard constraints**, which filter the candidates:
+  - context window
+  - tool-calling support
+  - modalities
+  - **whether data may leave the operator's machines**
+- **Scores**, which are traded against each other: cost, prefill and decode speed, quality.
+
+Two of the hard constraints need specific handling:
+- **Context window and `auto`.** Pi sets its compaction trigger from the configured window. So an `auto`
+  virtual model must advertise one window, and the manager may only route to providers whose window is
+  at least that large.
+- **Data leaving the network.** If `auto` can silently route a proprietary codebase to a cloud model,
+  that's a consent gap. *Original proposal:* local-only by default, with cloud as an explicit opt-in.
+  **The operator rejected it (§2, second round)** in favour of attribute-driven, cost-aware routing.
+  - **Decided 2026-11-24 (D79): external routing is configurable per client and disabled by default.** This supersedes the proposal below. *Earlier revised proposal:* keep data egress as an *optional* hard constraint that is
+    **off by default**. A policy set per API key or per session (`egress: any | local-only`) still lets
+    one user, or one sensitive session, keep its data inside the network.
+  - Cost-based routing alone doesn't cover this, because cost says nothing about what the data is.
+    This option doesn't change the default the operator chose.
+
+**4.4 Measure speeds, don't only declare them.** Treat declared attribute values as starting points. The
+manager updates them from each response's own timing data: llama.cpp returns a `timings` block, the
+source of every BC-250 number in §3. Store them per context-length band, not as a single number.
+
+**4.5 The quick decision model can't read the request.** Prefilling a 60k-token history takes about 100 s
+on a BC-250 (*arithmetic from §3*). That isn't quick, and it competes with the worker for the same
+hardware. Proposed shape:
+- **Cheap deterministic signals first:**
+  - context approaching the window
+  - the provider slowing down
+  - tool-call failures or loops
+  - the model server announcing it needs the hardware
+- **A small model only on a compact session summary**, for the "did the task get harder?" question.
+- **Off the critical path:** evaluate at request N, apply the switch at N+1.
+- **Hysteresis** (e.g. a minimum time on a provider) so sessions don't bounce back and forth.
+
+ACE's mid-task Judge checks in at the same every-N cadence (Agentic Coding Evaluation (ACE) §20), so
+its lessons about how often to check should carry over.
+
+**4.6 Concurrency and failover.**
+- Each local worker serves one session at a time (D23), and a per-client lease cap applies (D76). Once
+  no suitable profile is free, the next session waits in the router's queue (D21).
+- A provider disappearing, or the model server reclaiming the 2 × BC-250 setup, is just a **forced
+  re-route**. Design one mechanism for both.
+- The model server should warn in advance, so the manager can move the session at its next cheap switch
+  point (§4.2).
+
+**4.7 ACE data is a rough prior, not an oracle.**
+- ACE scores a model *together with its harness* (ReferenceAgent or Pi), on one Java/Spring
+  trading-platform domain.
+- Its own note marks many results as pilot data with k = 1 (Agentic Coding Evaluation (ACE) §10–§11).
+  Why the harness matters so much: Agent Harness Beats the Model for Weak Local LLMs.
+- So "task type" is narrow for now, and how well scores carry over to Pi doing other work is unknown.
+- *The wiki doesn't record an ACE MCP server; whether one exists yet is unverified.*
+
+**4.8 Moving a session between providers may need its history translated.** Providers differ on:
+- reasoning blocks (e.g. `reasoning_content` vs. signed thinking blocks)
+- tool-call ID conventions
+- tokenizers, which change the token count of the same history
+
+*Inference; not checked provider by provider.* Local-to-local moves within one model family are the easy
+case.
+
+**4.9 Cost model (local cost from electricity: decided; mechanics proposed).** The marginal energy per
+token turns into money:
+- **Input cost per token** = P (W) ÷ prefill rate (t/s) × price per kWh ÷ 3,600,000.
+- **Output cost per token** = P (W) ÷ decode rate (t/s) × price per kWh ÷ 3,600,000.
+- **Use the measured rates (§4.4) at the session's context size.** Rates fall as context grows, so the
+  cost per token rises with it.
+- **Marginal, not total, power for routing.** If a board is already on, the routing cost is load minus
+  idle power. Idle and standby cost is the model server's concern. Waking a sleeping provider adds a
+  one-off cost: wake energy, plus the time until it's available.
+- **Power draw isn't measured anywhere in the wiki.**
+  - BC-250 ACPI CPU Power States notes that no isolated idle-power number exists.
+  - The ~550–650 W combined peak in Two BC-250 Boards — Distributed llama.cpp Inference §15 is itself
+    an inference from the PSU trip, not a reading.
+  - **Proposal:** measure load and idle draw per setup first, e.g. with a metering smart plug.
+- **Worked example, placeholder inputs only (*not measured*):** 200 W, £0.25/kWh, one BC-250 running the
+  35B-A3B MoE at §3's rates (73.65 t/s decode, 673.1 t/s prefill). That gives ≈ £0.19 per million output
+  tokens and ≈ £0.02 per million input tokens.
+- **Consequence:** cloud API prices are usually quoted in dollars per million tokens (*from memory; current
+  prices not checked*). So local electricity cost will likely be one to two orders of magnitude lower, and
+  a ranking on cost alone would almost always pick local.
+  - **Proposal:** the "flexible configuration" needs a **scoring function** that weighs cost against
+    expected quality (the ACE prior, §4.7) and time (decode rate × expected output, plus queue wait).
+  - Each API key gets a preference profile, e.g. `cheapest | fastest | best | balanced` (§7, decision 6).
+- **Cloud cost** should account for cached-input pricing where a provider offers it, because agent
+  sessions resend the whole history on every request (*from memory; per-provider pricing not checked*).
+
+**4.10 Multi-user and authentication (day one: decided; mechanics proposed).**
+- **Principal = API key**, sent as `Authorization: Bearer`. That's what OpenAI-compatible clients already
+  send; Pi keeps provider keys in `~/.pi/agent/auth.json` (Agentic Coding Evaluation (ACE) §9b).
+  - Keys are stored hashed.
+  - Each key carries a policy: allowed providers, egress (§4.3), budget/quota, priority and routing
+    preference (§4.9).
+  - An admin UI with OIDC can come later.
+- **Session keys are scoped to the principal** (§4.1).
+- **Upstream credentials** (cloud API keys, local provider keys) live only in the manager. Clients never
+  see them.
+- **Close the bypass.** Authenticating at the manager means nothing while the LAN endpoints stay open.
+  - Today ACE reaches the dual-BC-250 server directly on the local network
+    (Two BC-250 Boards — Distributed llama.cpp Inference §10), and nothing in the wiki records an API
+    key on those servers.
+  - **Proposal:** the model server's endpoint requires its own credentials, held only by the manager and
+    ACE. llama-server does have API-key options: they're listed in the flag review in
+    BC-250 q4_0 KV Cache Does Not Fix OOM Under Long Agentic Sessions §9. The exact flag name
+    (`--api-key`) is still *from memory*.
+- **Fairness.** Each worker serves one session (D23), so clients compete for few slots. This is handled by:
+  - the router's single queue, ordered by client priority, then request priority (D21, D60);
+  - the per-client lease cap (D76);
+  - time-slicing between equal priorities (D84).
+
+  Queue wait is a routing input, but external servers are eligible only for clients that enabled them
+  (D79).
+- **Shared prefix caches leak across users.** This is a known class of timing side channel: a cached
+  prefix answers faster, which reveals that someone else sent it (*from memory, not verified here*).
+  - That's acceptable for a small trusted group.
+  - Otherwise each tenant needs an isolated cache, which depends on engine support (*unknown for
+    llama.cpp, q36 and oMLX*).
+- **Accounting and audit.** Keep per-principal cost totals (from §4.9) and a log of every routing decision
+  with its reasons. That log is also the main tool for debugging the router.
+
+## 5. The local model server
+
+### 5.1 The operator's design (decided 2026-11-23, third round)
+
+- **One local model server, one OpenAI-compatible endpoint, many models.** There are no per-setup
+  endpoints.
+- Under the hood, the server **configures the hardware however the requested model needs it**.
+- **The catalogue tracks free capacity.** An example with the two BC-250 boards:
+  - Both boards are idle or shut down. The server lists the large models that need both boards, *and*
+    the smaller models that fit on one.
+  - The router requests a large model that occupies both boards. The server stops listing any model as
+    available.
+  - The router instead requests a smaller model that occupies one board. The server keeps listing the
+    smaller models until the other board is in use too.
+- **Besides availability, the server publishes for each model:**
+  - the cost of running it;
+  - prefill and generation speed by context size, which differ drastically between hardware
+    configurations;
+  - its **limitations**: what requesting it does to the rest of the catalogue. For example, a large model
+    leaves no smaller models available, while a smaller one leaves another still available.
+- **The router uses all of this** when making its routing decisions.
+- ~~This fits the one-slot reality.~~ *Replaced by the fifth round below.* The earlier remark was that
+  with `-np 1`, two sessions sharing one loaded model would evict each other's prompt cache on every
+  turn. It holds only for a single slot. A profile with more slots gives each session its own.
+
+**Fifth round (decided 2026-11-23)**
+- **The number of concurrent sessions is a per-model attribute that the server publishes.** For example,
+  a smaller model served by one board might allow two concurrent sessions.
+- **External providers get the same interface with a different implementation.** A provider for external
+  (e.g. frontier) models presents the same interface as the local model server: catalogue, attributes and
+  chat endpoint. Behind it is a different implementation.
+- **For external models, that provider can state no limit on concurrent sessions.**
+
+**Sixth round (decided 2026-11-23)**
+- **Catalogue entries are serving profiles.** The operator's earlier "model attributes" meant exactly
+  this: basic model parameters (such as the name) plus the attributes of how the model is served.
+- **The server publishes no hardware detail.** Boards and electricity prices stay inside the server; the
+  router works only at the inference level: cost, availability, readiness, speeds and limitations. A
+  profile's effect on the rest of the catalogue stays in profile terms (the third round's
+  "limitations"), never as "boards occupied". This rejects §5.2 item 2.
+- **Readiness is part of each profile's dynamic state,** and an important routing factor.
+- **Requests carry an urgency attribute.**
+  - A request from an actual human, e.g. during a human-in-the-loop phase, gets the highest priority.
+  - The router may pause ongoing coding-agent sessions and unload their models, to serve a human request
+    that needs a bigger model.
+  - Coding-agent requests can wait.
+- **The request queue lives in the router, not in the LLM servers.** A server either serves a request or
+  reports that it has no capacity; it never queues. So a queued request goes to whichever server first
+  frees a suitable profile.
+- **Leases can be evicted.** If a more urgent request needs serving and no suitable profile is free, the
+  router may evict a lease and put the corresponding request, with all its context, back in the queue.
+- **Local concurrency = free workers.** Each local worker serves one session at a time. A local server's
+  available concurrency is therefore dynamic: it equals the number of free workers, and a profile
+  spanning two boards uses two. With no free worker, the request waits in the router's queue. This
+  supersedes §5.2 item 10.
+- **External limits include spend caps.** Besides rate limits, the external LLM server enforces a maximum
+  spend per day, week or month, configured on that server.
+- **Quality data for external models comes through the external LLM server.** It asks ACE about the
+  specific model, and falls back to official benchmarks when ACE has nothing. The router treats an
+  official leaderboard position as less trustworthy than ACE's own data.
+- **One unified LLM-server interface with two implementations** (local and external), and the manager
+  supports a **list** of LLM servers, not just one. This rejects §5.2 item 13.
+- **The Mac joins the local server's pool.** Its 36 GB of unified memory makes it a valuable worker.
+  - *Comparison with 2 × BC-250 (sourced):* at the Mac's current `iogpu.wired_limit_mb=32768`, Metal's
+    cap is 32 GB and oMLX's hard-abort watermark 30.4 GB (Speeding Up Local Models on oMLX). That's
+    about the same as two BC-250s (2 × ~15.2 GB ≈ 30.4 GB, BC-250 LLM Inference Benchmarks). So unless
+    the wired limit is raised, the Mac roughly *matches* the dual-board pool rather than exceeding it.
+  - Its real edge is doing it on one node, without the 19–27% split penalty
+    (Two BC-250 Boards — Distributed llama.cpp Inference §14). It has already run Flash Next at the
+    full 262,144-token context.
+  - It's also the operator's workstation: a loaded 27B pins ~22 GB, enough to stop Docker's VM booting
+    (observed 2026-09-16; recorded in local setup notes, not in a wiki note). So the server needs an
+    "in use by the operator" state for it.
+- **Session header (§7, decision 1a):** settled with the recommended defaults.
+
+**Seventh round (decided 2026-11-24)**
+- **Minimum lease time: adopted.** The exception is urgent, high-priority requests, which may override it.
+- **Leases end by idle expiry, explicit release or a missed heartbeat** (§5.3).
+- **Eviction points in v1:** between requests by default, and before the first token as an
+  optimisation. Never mid-stream.
+  - *Explicit v2 note:* in v2, an urgent user request may evict a lower-priority request **at any
+    time**, mid-stream included (§10).
+- **The router weighs the cost of an eviction before evicting:** mainly the evicted session's later
+  re-prefill (§4.2), plus any model reload.
+- **Waiting clients:** long waits rely on the client's idle timeout being unlimited (Pi:
+  `httpIdleTimeoutMs: 0`). Otherwise the router answers early with a retryable error.
+- **Urgency is authorised per credential** (the prioritisation model below), so an agent can't pass
+  itself off as a human.
+- **Fallback when the first choice is unavailable:** if the server or model the router chose turns out to
+  be unavailable, it may route to a more costly or slower option.
+- **Budget fallback:** when a key's budget runs out, the router can fall back to another model. The
+  operator's reason: a stronger guarantee of compute availability.
+- **Breaking stickiness:** a session may move when its warm provider becomes much slower, as llm-d does.
+  This is an allowed exception to boundary-only switching (§7, decision 3a).
+- **Shedding:** under overload, the lowest-priority requests get a `429` instead of waiting forever.
+- **Response caching and guardrails:** not in v1; planned for later (memo in §10).
+- **Multilevel prioritisation** (a strict order, highest level first):
+  1. **Origin.** Every request from a human operator goes before any request from an agent. The router
+     tells them apart by authentication method: an agent authenticates with an API key; a user with a
+     Bearer token or session ID from a login. So the router maintains user logins and a list of agent API
+     keys.
+  2. **Per-principal level.** Each user and each generated API key can carry a priority level. It orders
+     users among users, and agents among agents.
+  3. **Per-request priority.** A client can attach a priority to each request, which orders that client's
+     own requests. Use case: background work (e.g. a PR review) that runs when nothing more important is
+     planned.
+  - Points to settle: §5.4.
+
+**Eighth round (decided 2026-11-24)**
+- **No distinction between users and agents.** Priority comes only from the priority stored for each
+  client in the router's database, so the admin can rank some agents above humans if needed.
+  - This **replaces the seventh round's origin level** (humans before agents).
+  - It makes §5.4's items 1–3 moot: the router no longer needs to tell credential types apart.
+- **Priority scale:** integers 1–100, with 100 the highest, for both a client's priority and a request's
+  declared priority. A client without an explicit level gets the default, **50**; a request without a
+  declared priority also defaults to **50**.
+- **Eviction follows individual client priority.** A higher-priority client can evict a lower-priority
+  client's lease, whoever the clients are.
+  - *My reading of the operator's answer, to confirm:* a request's declared priority orders that client's
+    own requests, but doesn't by itself trigger an eviction.
+- **Queue TTL.** Every request gets a TTL when it's queued. When the TTL expires, the request is rejected
+  and the client gets a proper response, instead of waiting forever.
+- **Readiness states kept:** `loaded` / `cold` / `asleep` / `unavailable`.
+- **A hard maximum lease lifetime: yes.** It has a default and can be adjusted per client, like
+  priorities.
+- **Aging: yes, and background requests are exempt.**
+- **An eviction budget: yes,** with a default that can be adjusted per client.
+- **Authentication: OAuth2 and API keys,** for every client alike.
+- **Interfaces come next.** The router and LLM-server interfaces are the next step. The core idea agreed
+  now:
+  - the router receives a request and routes it to the appropriate server, based on priority, request
+    content, model availability and profile;
+  - the LLM-server interface has two implementations, local and external;
+  - the local one also manages the actual hardware.
+- **External speeds:** the router doesn't measure them. When ACE has no stats, the external server
+  provides information from the model card.
+- **Observability and spend dashboards: in v1.**
+- **ACE MCP integration: v2.** In v1, the LLM servers provide stats from model cards (§10).
+- **Measuring power draw: v2,** with an explicit note (§10).
+- **Deferred:**
+  - the scoring function (cost vs. quality vs. time) stays open;
+  - retry counts, which errors count as transient, cooldowns and the budget-fallback target are decided
+    at implementation time.
+- **Naming:** wanted: something that stands out, in the spirit of A.C.E. Options are in §11.
+
+**Ninth round (decided 2026-11-24)**
+- **Only a client's assigned priority can cause an eviction.** A request's declared priority only orders
+  that client's own requests in the queue. This confirms the reading of D44.
+  - *Derived from this rule:* aging changes queue order only. It never gives a request the right to evict.
+- **Client priority always takes precedence over request priority** (a strict order).
+  - A background PR review (request 5) from a client at 80 goes ahead of an interactive request (50) from
+    a client at 50, and that's **expected**.
+  - So "background" means "after this client's other work", not "after everyone's work". §5.5's open
+    question is settled as option (a).
+- **"Model card" means the LLM server's own record about each model.** It may contain information from
+  the official model card, but it's **enriched with the details the router needs** to make decisions.
+  This answers §5.5's concern that official cards describe the base model rather than the served profile.
+- **v1 power figures** are static values pre-seeded into each model profile on the server side. They
+  will be replaced by v2's measurements.
+- **§5.5's proposed default values are accepted.**
+- **Benefit-driven mid-session switching** (moving a session because it would be cheaper, stronger or
+  lighter elsewhere): **postponed to v2, but the solution is designed with it in mind** (§10).
+  - *Proposal:* that mostly comes for free. v1 already needs a general "move this session" operation for
+    its two forced cases (fallback when unavailable, and breaking stickiness when much slower).
+  - So build that operation with the *decision* as a pluggable policy.
+  - Also record the per-session data v2's policy will need: tokens so far, estimated re-prefill cost,
+    request rate.
+- **Name: DEALER + DECK** (§11).
+
+**Tenth round (decided 2026-11-24)**
+- **The ACE link moves into v1.** ACE results are pre-seeded into the LLM servers' enriched model cards
+  (D61), the same way as the static power values (D62). Only the *live* ACE MCP integration (issue #62)
+  stays in v2.
+  - The operator adopted this because the ACE link is the design's strongest point and should be visible in
+    v1.
+  - **v1's quality order for a profile:** pre-seeded ACE results first, then the official model card or
+    benchmarks. Leaderboard positions are trusted less than ACE data (D25).
+  - *Proposal:* a small export step reads results from ACE's own store (`ace-service`'s SQLite database)
+    and writes the matching profile card fields. It's re-run by hand when new ACE results arrive, so the
+    v1 data is a static snapshot.
+
+**Eleventh round (decided 2026-11-24)**
+- **Two separate public repos** in the StrGm AI Ltd GitHub organisation:
+  [`StrGm-AI-Ltd/dealer`](https://github.com/StrGm-AI-Ltd/dealer) and
+  [`StrGm-AI-Ltd/deck`](https://github.com/StrGm-AI-Ltd/deck).
+  - Both are Apache-2.0, like ACE, and were created 2026-11-24. They make DEALER + DECK StrGm AI Ltd's
+    second product, as the operator planned.
+  - The repo descriptions already use the "agent fleets" framing (§14).
+- **ACE benchmarks DEALER's `auto` mode** against the best single setup. The target is one headline
+  number of the form "the same functional score at X% lower cost". The design and timeline are adjusted
+  for it (§13).
+- **v0.5 is the hackathon release, built at the hackathon on 2026-11-25.** It includes **the demo moment**
+  and **the mock DECK server** (§13).
+- **Time-boxing agreed:** a hackathon-sized v0.5 first, then v1 as the first fully working prototype.
+- **Pitch and project description** must frame it as **"infrastructure for agent fleets"**. They must
+  **pitch the combination and name the prior art** (LiteLLM, llm-d, Pi's router extensions) rather than
+  overclaim originality (§14).
+- **A scoping round** decides which features land in v0.5, v1, v2 and later. Proposed in §13; awaiting
+  the operator's confirmation.
+
+**Twelfth round (decided 2026-11-24)**
+
+Most of these answer the design review (§15).
+- **ACE results reach the model cards by a hand-run export step** from ACE's store into the matching
+  card fields (D72).
+- **v0.5 contains only what's deliverable in the 6 hours of hackathon time** and brings the most value to
+  the judges (D73). It runs on a **DECK stub**, not measured hardware (D83, D85).
+- **The server answers blockers in lease terms:** "these lease IDs block profile X" (D74).
+- **ACE runs get exclusive access** to the associated profile: not reschedulable, not evictable (D75).
+  - On local hardware, ACE's agentic-coding evaluations don't run in parallel with users or agents using
+    DEALER + DECK. ACE still serves its stats during that time.
+  - In production that limitation is lifted.
+- **A per-client lease cap, plus contended-lease reclaim:** once someone is waiting and M has passed, a
+  lease becomes reclaimable at the next request boundary (D76).
+- **The lease state machine:** requested → loading → ready → active ⇄ idle → released / evicted /
+  expired. M starts at ready (D77).
+- **Client timeouts are the client's concern.** Settings such as Pi's 300 s default idle timeout are
+  adjusted on the coding agent's side. DEALER documents its client requirements (D78).
+- **External routing is configurable per client, and disabled by default.** Moving a request to an
+  external LLM provider through a fallback, or even routing it there, is off unless the client enables it
+  (D79). This settles §7's decision 2a and reverses the "no local-only default" part of D11.
+- **A quote operation:** the server answers "how many uncached tokens, and how long until the first
+  token?" per profile (D80).
+- **Virtual models** are tiered by context window, and DEALER translates formats per target. The
+  servers report each profile's context window, and DEALER aggregates them into virtual models such as
+  `auto-65k` (D81).
+- **The minimal `auto` decision rule:** hard filters → a quality floor → the fastest expected completion →
+  cost as the tie-breaker (D82).
+- **The hackathon cut:** API keys only; one local server with three profiles; leases with eviction between
+  requests; explicit-model mode plus a trivial `auto`; a simulated DECK (D83).
+- **Equal priorities contending for one profile: time-slice** (D84).
+- **v0.5 uses API keys and demos on the DECK stub** (D85).
+- **Cloud vendors are reached through OpenAI-compatible endpoints**, as long as that doesn't bite later
+  (D86). Caveats, and the proposed escape hatch, are in §13.
+- **The full design review is filed** as DEALER + DECK Design Review (2026-11-24) (D87).
+
+**Thirteenth round (decided 2026-11-24)**
+- **Priority overrides the eviction budget** (D88): option (B) in §5.5. A client at priority ≥ 90 may evict
+  a session whose eviction budget is already spent.
+  - *Reading noted for the record:* only higher-priority clients can evict at all (D44, D59). A blanket
+    "any higher priority overrides the budget" would make the budget a no-op, so the override is recorded
+    at the same ≥ 90 threshold that overrides the minimum lease time.
+- **The external LLM server uses native adapters internally where needed** (D89), starting with
+  Anthropic's Messages API for prompt caching. DEALER ⇄ external-server traffic stays OpenAI-compatible.
+  v1 can start with OpenAI-compatible endpoints only.
+- **The v0.5 tech stack is Java 21 / Spring Boot 3** (D90): the operator's fastest stack, and ACE's.
+
+### 5.2 Proposals on top of it
+
+1. *Accepted (sixth round).* **A catalogue entry should be a serving profile, not just a model.** The same weights behave very
+   differently depending on how they're served:
+   - `Qwen3.6-35B-A3B-IQ2XXS-Q2K-Q8` decodes at 73.65 t/s on one board but 61.96 t/s split across two
+     (BC-250 LLM Inference Benchmarks §8).
+   - The dense 27B at `Q6_K` crashed at ~25% context under llama.cpp RPC, but held 95% under q36 (§6k).
+
+   So a profile = weights + quant + engine + topology + context size. The router may let the server pick a
+   default profile for a model name. **ACE must pin an exact profile**, otherwise its scores depend on
+   whichever configuration the server happened to choose.
+2. *Rejected by the operator (sixth round): it breaks the separation of concerns. The server reasons in hardware, the router in inference cost and availability, so the server keeps publishing each profile's effects in profile terms. Kept for the record:* **Publish footprints and free capacity, not pairwise effects.** Each profile declares what it occupies
+   ("2 boards", "1 board", later perhaps "Mac + 2 boards"), and the server publishes the free pool. The
+   router then works out the effects itself.
+   - For two boards this is equivalent to the operator's "limitations".
+   - It stays simple as the pool grows towards the 3×/4× setups on BC-250 Todo List, where pairwise
+     effects multiply.
+3. *Accepted (sixth round).* **Give each entry a readiness state.** "Available" can mean "loaded now" or "loadable after a
+   Wake-on-LAN boot plus a model load", which is a big difference. Proposed: `loaded | loadable (ready in
+   ~N s)`. Neither boot time nor model-load time is recorded in the wiki yet.
+4. *Accepted with eviction (sixth round), see §5.3.* **Leases.** When the router picks a profile for a session, it takes out a lease.
+   - The server keeps the profile loaded while the lease is live.
+   - An idle lease expires, which frees its boards or lets them power down.
+   - Taking out and releasing leases replaces the vaguer "demand hints" of the first design: the server
+     sees directly which hardware is wanted, and for how long.
+5. **Two kinds of local cost.**
+   - **Per-token cost** (§4.9).
+   - **Holding cost** per hour: power drawn while a lease keeps boards loaded but idle, e.g. while the agent
+     runs tools.
+
+   The server owns both for local hardware, since only it knows the power draw of each configuration. The
+   router owns the cloud price lists.
+6. **Avoid reconfiguration thrash.** Requests alternating between large and small models would force
+   repeated reloads. A minimum lease time on the server, plus `ready in` as a routing input, keeps that
+   in check. A worked example is in §5.3.
+7. *Superseded (sixth round): urgency-based preemption with lease eviction replaces "no preemption". See §5.3.* **Preemption between users.** Multi-user (§4.10) makes this a real question: can a higher-priority user
+   evict an active lease?
+   - Recommended for v1: **no preemption; queue instead**.
+   - Leases can be long and need stable hardware. One ACE task ran 8.88 h
+     (Agentic Coding Evaluation (ACE) §19).
+8. **The server measures the speed stats.** It sees the `timings` block of every llama.cpp response, so
+   §4.4's measured-speeds proposal belongs in the server, not the router.
+9. **Prior art.**
+   - llama.cpp's own server has a router mode (`--models-dir`). That it exists is recorded in the flag
+     review in BC-250 q4_0 KV Cache Does Not Fix OOM Under Long Agentic Sessions §9.
+     - *Checked 2026-11-23 against secondary sources (§8.4):* it loads models on demand from that
+       directory, evicts them LRU, caps them with `--models-max`, and is marked experimental.
+   - llama-swap swaps models on demand by the `model` field. It offers groups, and TTL unloading
+     (checked against its README, §8.4).
+   - Neither is known to handle a multi-board RPC or q36 topology, which is what this server would add.
+   - The full comparison is in §8.
+10. *Superseded (sixth round): each local worker serves one session at a time, so a worker never needs more than one slot. Kept for the record.* **Concurrency costs memory, and it was turned down for a reason.** This shapes the fifth round.
+    - The BC-250 deployment moved *from* llama-server's default 4 slots *to* `-np 1` because the extra
+      slots were part of the memory pressure behind the OOM crashes. Even `-np 1` alone didn't fully close
+      the host-RAM growth (§9a needed a second, more surgical fix). Source:
+      BC-250 q4_0 KV Cache Does Not Fix OOM Under Long Agentic Sessions §9.
+    - So every profile that allows N > 1 sessions has to be **re-tested at that N** before it's published.
+    - **Publish concurrency together with what it costs.** With a unified KV cache, the slots share one
+      context pool, so two active sessions can't each use the full `-c` (*inference from what "unified"
+      means; not checked in source*). And aggregate throughput typically rises with batching while each
+      session's own decode speed falls (*general expectation; not measured on the BC-250*).
+    - So a profile should publish entries like "1 session × 65k at X t/s" or "2 sessions × 32k at Y t/s
+      each", and the router should pick against the per-session figures.
+11. **"No limit" for external models means rate limits instead.** Cloud APIs do cap usage: requests and
+    tokens per minute, and spend limits per account tier (*from memory; not checked per provider*).
+    - So the external provider should publish **rate-limit headroom** in place of a session count.
+      Providers commonly return remaining-quota response headers (*from memory*).
+    - Otherwise it fills the same interface differently:
+      - *speeds:* ~~the router measures them~~. The external server supplies model-card information when
+        ACE has none (D54);
+      - *cost:* from the price list, including cached-input prices (§4.9);
+      - *limitations:* none, since no hardware is shared;
+      - *leases* (§5.2, item 4): a no-op.
+12. **External models have no quality data yet.** ACE evaluates local models, so §4.7's ACE prior has
+    nothing on frontier models. Either ACE also runs them, which costs real money per run, or their
+    quality term comes from elsewhere. Without it, the scoring function (§4.9) can't weigh them fairly.
+13. *Rejected (sixth round): one unified LLM-server interface with two implementations, and the manager supports a list of servers.* **Where the external provider runs.** Recommended for v1: **in-process inside the manager**, as one
+    implementation of a shared provider interface (`LocalModelServerProvider`, `ExternalApiProvider`).
+    It holds no hardware and needs no deployment of its own.
+
+### 5.3 Leases, readiness and preemption: the option space (exploration, 2026-11-23)
+
+The sixth round fixed three things: requests carry urgency, leases can be evicted with the request
+requeued, and readiness is part of each profile.
+
+> [!TIP]
+> **Settled in the seventh round (2026-11-24)**
+> - Leases end by idle expiry + explicit release + heartbeat.
+> - Evictions happen between requests or before the first token (never mid-stream in v1; any time for
+>   urgent user requests in v2).
+> - A minimum lease time applies, with an override for urgent requests.
+> - The router weighs eviction cost.
+> - Waiting clients need an unlimited idle timeout or an early retryable error.
+> - Urgency is authorised per credential.
+>
+> **Still open:** the readiness ladder below; a hard TTL; aging; an eviction budget; and the values of M
+> (minimum lease), N (idle expiry) and the heartbeat interval.
+
+Options:
+
+**Readiness states** (proposed ladder; each state carries an ETA, and none of the boot or load times is
+measured yet):
+- `loaded`: serving now, or idle with the model resident.
+- `cold`: worker on, model on disk. ETA = load time.
+- `asleep`: worker powered down. ETA = Wake-on-LAN boot + load time.
+- `unavailable`: e.g. the Mac while the operator is using it.
+
+**How a lease ends**
+
+| Option | How | Fits |
+|---|---|---|
+| Idle expiry | Released after N minutes without a request | Pi: an OpenAI-style session never says "done", so this is the only reliable end signal |
+| Explicit release | The client or router releases at session end | The software factory, which knows when a task ends |
+| Heartbeat | Lapses unless renewed | Protects against a crashed router holding hardware |
+| Hard TTL | Maximum lifetime regardless of activity | Caps hogging and forces re-evaluation |
+
+Proposed: idle expiry + explicit release + heartbeat; a hard TTL is optional.
+
+**When an eviction may happen**
+1. **At a request boundary only.** The router lets the in-flight request finish, then evicts before the
+   agent's next request.
+   - Nothing is half-sent.
+   - The cost is that the urgent request waits for the current generation, seconds to minutes. Agents
+     spend much of their time running tools between requests, so the slot is often idle already
+     (*inference, not measured*).
+2. **Abort before the first token is sent.** The request restarts elsewhere, and the client never notices.
+3. **Abort mid-stream.** Tokens already streamed to the client can't be taken back. Two ways out:
+   - fail the request and let the agent retry (Pi has retry settings, e.g. `maxRetries` in
+     `dist/core/sdk.js`);
+   - don't stream non-urgent responses, so an abort stays invisible, at the price of no streaming for
+     agents.
+
+Proposed: (1) by default, (2) as an optimisation, and avoid (3) in v1.
+
+**What an evicted session costs.** Requeuing is cheap, because the request body already carries the
+whole history (stateless API, §4.1). The real cost is the lost KV cache. When the session resumes, its
+next profile must re-prefill everything (§4.2), plus reload its model if that was unloaded.
+
+**Clients waiting in the queue.** A queued request keeps the client's HTTP connection open.
+- Pi's idle timeout can be made effectively unlimited: `httpIdleTimeoutMs: 0` maps to 2,147,483,647 ms in
+  `dist/core/sdk.js`.
+- So long waits need that setting, or the router must answer early with a retryable error.
+- Whether Pi tolerates SSE keep-alive comments while waiting is *not checked*.
+
+**Thrash, with an example.** A reload costs minutes. Suppose:
+- agent A runs a small model on board 1;
+- agent B then asks for the large two-board model;
+- the server unloads A's model and loads the large one;
+- when A's next request arrives, the server has to undo all of that.
+
+If requests keep alternating like this, the boards spend more time loading than serving. A **minimum
+lease time** says: once a profile is loaded for a session, it stays for at least M minutes, even if
+another request would prefer the hardware.
+
+**Fairness rules that fit the sixth round**
+- **Clients at priority ≥ 90 may override the minimum lease time; others may not** (§5.5). The user/agent
+  split was dropped in D41.
+- **Aging.** A waiting agent request slowly gains priority, so it can't starve.
+- **An eviction budget.** Cap how often one session can be evicted per hour.
+- **Priority is assigned per client** in DEALER's database (D41–D43). A request's declared priority only
+  orders that client's own queue (D59), so it can't be used to escalate.
+
+### 5.4 Multilevel prioritisation: points to settle (proposals, 2026-11-24)
+
+> [!TIP]
+> **Resolved by the eighth round (2026-11-24)**
+> - Items 1–3 are moot, since users and agents are no longer distinguished.
+> - Item 4 is decided: eviction follows client priority.
+> - Item 5 is decided: aging with a background exemption, plus a queue TTL.
+> - Item 6: the 1–100 scale is decided; the header name is still open (§5.5).
+
+1. **The HTTP auth scheme can't tell users from agents.** OpenAI-compatible clients send API keys as
+   `Authorization: Bearer <key>`, and Pi's `authHeader: true` does exactly that (`docs/models.md` in the
+   installed Pi 0.85.1). So the distinction has to come from the **type of credential the router
+   issued**, not from the header scheme. For example: long-lived agent keys vs. short-lived user tokens
+   from a login, told apart by a lookup or a key prefix.
+2. **The session ID can't mark a user.** Since the fourth round, every request carries `X-Session-Id`,
+   agents' requests included. It identifies a conversation, not who is authenticated.
+3. **A human driving Pi interactively.** Pi is an agent client, but during HITL a human is waiting on it.
+   - Classing by credential would rank it as an agent if it uses an API key.
+   - Pi's `apiKey` field can run a command at request time (`"!command"`, `docs/models.md`). So an
+     interactive Pi could fetch a short-lived *user* token instead (*not tried*).
+4. **Which levels may evict.**
+   - Decided: origin-level preemption (a human request evicts an agent's lease).
+   - Open: whether a higher per-principal level may evict another principal's lease of the same origin.
+   - Open: whether per-request priority may evict at all. Proposed: no, ordering only. A client
+     reordering its own queue shouldn't throw away its own warm cache.
+5. **Starvation.** Strict ordering can starve the lowest tiers.
+   - Per-request "background" work is meant to wait ("when nothing more important is planned"), so it
+     should be exempt from §5.3's aging.
+   - Agents' normal requests probably shouldn't be exempt.
+   - The `429` shedding rule bounds the queue either way.
+6. **How a request declares its priority.** Proposed: a header, capped at the principal's own maximum.
+   Prior art: LiteLLM accepts an `x-litellm-priority` header or a body field (§8.4).
+
+### 5.5 Priority model: proposed defaults and one open question (proposals, 2026-11-24)
+
+**Defaults: accepted by the operator (ninth round, 2026-11-24).** They are still estimates, not measurements. The ones tied to reload time
+should be re-derived once that time is measured.
+
+| Parameter | Proposed default | Reasoning |
+|---|---|---|
+| M: minimum lease time | 10 min | It must be several times one reload, or thrash protection is pointless. Model-load time isn't measured yet (§3), so this is a placeholder: re-derive it as ~5 × the measured reload time |
+| N: idle expiry | 15 min | Longer than a typical gap between an agent's requests, which can include long tool runs (builds, test suites). Also ≥ M, so a lease isn't released before its protection ends |
+| Heartbeat | every 30 s; the lease lapses after 3 misses (90 s) | Short next to a minutes-long reload, so a crashed router frees hardware quickly, without false lapses from one lost packet |
+| Hard lease lifetime | 4 h, adjustable per client | Long agent sessions are real: one ACE task ran 8.88 h (ACE §19). At expiry the session isn't killed. It goes back through routing at its next request, and usually gets the same profile back if nothing else is waiting |
+| Eviction budget | 2 per session per hour, adjustable per client | Each eviction costs a full re-prefill when the session resumes: ~168 s for 50k tokens on the 35B-A3B MoE (corrected from ~80 s, §4.2), ~11 min on the dense 27B under oMLX (§4.2 arithmetic) |
+| Queue TTL | 30 min; 4 h for background requests | Waiting that long is only possible if the client's idle timeout is unlimited (§5.3). Background work is meant to wait. On expiry: `503` with `Retry-After`, so it's distinct from the `429` used for shedding on arrival |
+| Aging | +1 effective priority per minute waited, capped at +20 | A client at 50 can climb to 70 after 20 minutes: enough to overtake moderately higher clients, never the top of the scale |
+| Background threshold | Request priority ≤ 10 | Requests at or below it are "background": exempt from aging, with the longer queue TTL |
+| Urgent override of M | The evicting client's priority ≥ 90 | Only clients near the top of the scale bypass the minimum lease time; everyone else waits for it to run out |
+| Priority header | `X-Request-Priority: <1–100>` | Mirrors `X-Session-Id`. LiteLLM's equivalent is `x-litellm-priority` (§8.4) |
+
+**Decided (D88): priority ≥ 90 overrides the eviction budget, option (B).** The question as clarified for the operator on 2026-11-24:
+Two rules can collide:
+- the eviction budget protects a session from being evicted more than 2 times an hour;
+- a client at priority ≥ 90 may override the minimum lease time.
+
+If a session at priority 10 has already been evicted twice this hour, and a client at 95 needs its
+hardware, which rule wins?
+- **(A)** The budget wins. The client at 95 waits, which is a priority inversion: a 10 blocks a 95.
+- **(B)** Priority ≥ 90 overrides the budget too.
+- **(C)** The budget applies only among clients below 90, which is the same as (B) for this case.
+
+Chosen: **(B)** (D88).
+
+**How client and request priorities combine.** *Settled in the ninth round: option (a), the strict order. Client priority always takes precedence, and the case below is expected behaviour.*
+- Under a **strict order** (client priority first, then request priority), a background request (5) from
+  a high-priority client (80) outranks an interactive request (50) from a default client (50).
+- That contradicts "background work runs when nothing more important is planned", if "nothing more
+  important" means across the whole system.
+- Options:
+  - **(a)** Keep the strict order. "Background" is then only relative to the client's own work.
+  - **(b)** Use one effective score, e.g. `client + (request − 50) × 0.5`. A request then moves its client
+    up or down by at most 25 points.
+  - **(c)** Background requests (≤ the threshold) always rank below every non-background request
+    system-wide; the strict order applies to everything else.
+- ~~Proposed: **(c)**. It's simple to explain and matches the stated intent.~~ *Not adopted: the operator chose (a).*
+
+**What deferring to v2 means for v1.** *Both points were answered in the ninth round:* the "model card" is the server's own enriched record, and power is pre-seeded as static values per profile.
+- **Model cards describe the base model, not the profile.** A model card's benchmarks are for the
+  full-precision release. A 2-bit GGUF quant, or a q36 split, may behave differently (*inference: the
+  wiki doesn't measure the quality impact of the quants used here*). So v1's per-profile quality is weak
+  evidence, and the router should weight it as such. Optionally, ACE results already on hand can be
+  entered by hand.
+- **v1's cost model needs power figures that only v2 will measure.** Local cost is the electricity price ×
+  power (D11). With measurement deferred, v1 needs a configured power estimate per worker or profile.
+  Open: where that estimate comes from (a one-off plug reading, spec sheets, or a share of the PSU
+  rating).
+
+## 6. Two further ideas (proposed)
+
+- **ACE could benchmark the manager itself.** Register `auto` as one more provider and measure whether
+  routing beats the best single setup. This is consistent with §2: ACE still never *uses* the manager
+  for its normal runs.
+- **Prior art to review before building** (*from memory, not verified on 2026-11-23*):
+  - LiteLLM's proxy (fallbacks, cost tracking)
+  - RouteLLM (learned strong-vs-weak routing)
+  - OpenRouter's `auto` model
+
+  None of these is known to handle what is specific here: the hardware topology changing underneath,
+  switching costs that depend on the prefix cache, and lease-based coordination with a hardware-owning server.
+
+## 7. Decisions: settled and open
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | How the manager identifies a session | **Decided 2026-11-23 (fourth round): the session header is required.** Identity = (principal, header). The prefix hash is only a compaction signal. This replaces the second-round "header + hash, or the hash alone" (§4.1) |
+| 1a | How "required" works in practice | **Decided 2026-11-23 (sixth round): the recommended defaults.** That is: reject header-less requests with a `400` in both modes; the name is `X-Session-Id`; the value is unique per session, opaque, length-limited and scoped to the principal; Pi sends it through a `before_provider_headers` extension (§4.1) |
+| 2 | Whether `auto` is local-only by default | **Decided 2026-11-23: no.** Routing is driven by attributes and cost; a local provider's cost is derived from the electricity price (§4.9) |
+| 2a | Optional egress restriction per key or per session | **Decided 2026-11-24 (D79):** external routing (including through fallbacks) is configurable per client on DEALER, and **disabled by default** |
+| 3 | When switching may happen | **Decided 2026-11-23:** at compaction and task boundaries, in most cases |
+| 3a | Which mid-session exceptions are allowed | **Decided:** the forced cases are in v1 (seventh round). **Benefit-driven switches go to v2,** with v1 designed for them (D64) |
+| 4 | One endpoint per hardware setup, or one server for all? | **Decided 2026-11-23: one local model server** with one OpenAI-compatible endpoint and a capacity-aware catalogue. It configures the hardware per requested model (§5.1) |
+| 4a | Is a catalogue entry a model or a serving profile (weights + quant + engine + topology + context)? | **Decided 2026-11-23 (sixth round): profiles.** ACE pins exact profiles (§5.2, item 1) |
+| 4b | Does the Mac (oMLX, llama.cpp Metal) join the same server's pool, e.g. for the "2× + Mac" configuration? | **Decided 2026-11-23 (sixth round): yes.** Open sub-point: an "in use by the operator" state, since the Mac is also the workstation (§5.1) |
+| 4c | Leases, readiness states and the preemption policy | **Decided:** the lease rules (rounds 7–9), the §5.5 defaults (D63), a per-client lease cap with contended reclaim (D76), the lease state machine (D77), exclusive ACE leases (D75), and priority ≥ 90 overriding the eviction budget (D88) |
+| 4d | What a concurrency attribute contains | **Superseded (sixth round):** each local worker serves one session at a time, so a server's available concurrency = its free workers (§5.1) |
+| 4e | What the external provider publishes in place of limits | **Decided:** the same interface; rate limits plus spend caps; the router doesn't measure external speeds, and the external server provides model-card information when ACE has none (D54) |
+| 4f | The quality prior for external models | **Decided 2026-11-23 (sixth round):** the external LLM server asks ACE and falls back to official benchmarks; the router trusts leaderboard positions less than ACE data |
+| 4g | The interface between the manager and LLM servers | **Decided 2026-11-24:** the core idea (D53). The exact router and LLM-server interfaces are the next step |
+| 5 | How the manager reaches ACE's stats | **Decided (tenth round):** in v1, ACE results are pre-seeded into the enriched model cards as a static snapshot (D66). In v2, the live ACE MCP integration (issue #62). *Fact:* ACE has no MCP server yet |
+| 6 | How cost, quality and time are weighed against each other | **Deferred by the operator (2026-11-24):** define later; open |
+| 7 | Measuring power draw per setup | **Decided:** measurement in v2; v1 uses static power values pre-seeded per profile (D62) |
+| 8 | The authentication mechanism | **Decided 2026-11-24: OAuth2 and API keys;** no user/agent distinction (D41, D50) |
+| 9 | Request urgency | **Decided:** per-client priority 1–100 (default 50) evicts; per-request priority 1–100 (default 50) only orders a client's own queue; client priority always takes precedence; the §5.5 thresholds (D59, D60, D63) |
+| 10 | Where the queue lives | **Decided (sixth and seventh rounds):** the queue lives in the router, and the lowest priorities get a `429` under overload |
+| 11 | Hackathon positioning | **Decided:** the name DEALER + DECK (D65); the framing "infrastructure for agent fleets"; pitch the combination and name the prior art (D71, §14) |
+| 12 | Retries, fallbacks and budget fallback | **Decided:** the two fallbacks (round 7), now subject to the per-client external-routing setting (D79). The details are deferred to implementation (D52) |
+| 13 | Observability and spend dashboards (§8.2, item 6) | **Decided 2026-11-24: in v1** (D55) |
+| 14 | Response caching and guardrails | **Decided 2026-11-24: not in v1, planned for later** (§10) |
+| 15 | Release scoping: v0.5 / v1 / v2 / later | **v0.5 decided:** 6 hours of hackathon work on a DECK stub (D73, D83); the cut is in §13. **v1 and later still proposed**, awaiting confirmation |
+| 16 | The review's HIGH findings (§15) | **Decided (rounds 12–13):** SA1 (D74), SA2 (D75), SA3 (D76, D84), SA4 (D88), SA5 (D77), SA6 (D78), SA8 (D79), SA11 (D83), AI1/AI4/AI9 (corrections), AI2 (D80), AI3 (D81), AI5 (D82), CC1/CC2 (consistency pass, §0). Open: the remaining MEDIUM/LOW items (SA7, SA9, SA10, AI6–AI8, AI10) |
+| 17 | Equal priorities contending for one profile | **Decided 2026-11-24: time-slice** (D84), through the contended-lease reclaim rule (D76) |
+| 18 | Does the eviction budget give way to priority ≥ 90? | **Decided 2026-11-24 (D88):** yes. Priority ≥ 90 overrides the eviction budget (option B, §5.5) |
+| 19 | API dialect for cloud vendors | **Decided 2026-11-24:** OpenAI-compatible between DEALER and the external server (D86), with native adapters inside the external server where needed, Anthropic first (D89). v1 can start OpenAI-compatible only |
+| 20 | v0.5 tech stack | **Decided 2026-11-24 (D90): Java 21 / Spring Boot 3** |
+
+**LATER:** the software-factory idea, which will become a second client. **Naming:** decided, DEALER + DECK (D65).
+
+## 8. Prior art, and where this design stands out (researched 2026-11-23)
+
+The operator plans to present and develop this idea at a hackathon, where judges favour original ideas.
+This comparison comes from about 18 web searches on 2026-11-23; the sources are in §8.4. It isn't
+exhaustive, so originality claims below say "not found", never "doesn't exist". Vendor performance
+claims are left out.
+
+### 8.1 What exists
+
+| Project | What it does | Overlap with this design | Not found in it |
+|---|---|---|---|
+| **LiteLLM proxy** | An OpenAI-compatible gateway over many providers. Router with load balancing (e.g. least-busy), retries, cooldowns and fallbacks. Virtual keys with budgets, rate limits and model access. Budget-exhausted fallback. A beta priority queue (`x-litellm-priority`) | Multi-provider gateway, per-key policy, priorities | A hardware layer: deployments are static endpoints, with no readiness or reconfiguration |
+| **OpenRouter** | Hosted. Provider routing by price, throughput or latency; `max_price`; fallbacks. `openrouter/auto` picks a model per prompt; Auto Exacto ranks providers by tool-call quality | Cost- and speed-aware routing; an auto mode | Local hardware: it's cloud-only and hosted |
+| **Portkey** | A gateway with conditional routing, fallbacks, retries, load balancing, simple and semantic caching, guardrails, budgets (some paid) | Gateway features | A hardware layer |
+| **RouteLLM** (ICLR 2025), **Not Diamond**, Martian, Unify | Learned per-query routing between models. Not Diamond trains a custom router on *your own* eval data | The "quick decision model"; eval-informed routing | Session-level decisions, switching cost, hardware |
+| **vLLM Semantic Router** | Classifies intent and routes to a model (e.g. reasoning vs. non-reasoning), using signal-decision rules | Content-based routing | Hardware, and a cost of switching |
+| **llm-d** / **Gateway API Inference Extension** | Kubernetes. A prefix-cache-aware endpoint picker plus a queue-depth scorer; breaks affinity when a warm pod is much slower. Flow control with priority/criticality, shedding the lowest priority (429/503) under saturation | Cache-aware stickiness; priority queues | Switching between *different* models; it schedules homogeneous vLLM replicas in a datacenter |
+| **NVIDIA Dynamo** | A KV-aware router; a Planner that scales prefill and decode workers; disaggregated serving with KV transfer (NIXL) | KV-aware routing; capacity planning | Consumer hardware (it targets datacenter GPUs) |
+| **AIBrix** | An Envoy gateway; prefix-cache routing strategies; an LLM-specific autoscaler; KV event sync | As for llm-d | As for llm-d |
+| **Llumnix** (OSDI '24) | Live-migrates running requests, with their KV state, between instances, including for priority | Rescheduling and eviction by priority | Reconfiguring hardware for a *different* model; it moves KV state between identical instances |
+| **llama-swap**; **llama.cpp router mode** | One OpenAI endpoint that loads or swaps local models on demand by `model`. llama-swap adds groups and TTL unloading; llama.cpp's mode adds `--models-dir`, LRU eviction and `--models-max` (experimental) | The local server's single endpoint and on-demand loading | Multi-board layouts; a catalogue contract upward (cost, readiness, limitations) |
+| **GPUStack** | A cluster manager pooling Mac (Metal), Linux and Windows GPUs; auto-schedules models to workers; multi-node distributed inference | A heterogeneous pool including Macs; scheduling | Per-request reconfiguration; a cost/readiness contract with an upstream router; urgency-driven eviction |
+| **exo**; **LocalAI federated** | exo: peer-to-peer distributed inference across mixed devices, with memory-weighted partitioning. LocalAI: peer-to-peer load balancing across instances (one model, experimental) | Pooling local hardware | Router-level cost and quality decisions |
+| Energy-aware routing research (energy-per-token routing, GreenServ, carbon-aware routing) | Datacenter routing that weighs energy or carbon | Electricity-derived cost | Using local electricity price per token as a routing cost; the research is about datacenters |
+| **Pi router extensions** (`pi-triage-router`, `pi-model-auto`, `pi-shift-router`, `pi-auto-router`, …) | Client-side model pickers *inside Pi*. `pi-triage-router`: a classifier sorts each request by category and complexity, then a deterministic benchmark-and-price policy (OpenRouter benchmark data) picks the model; requests outside the agent loop go to the cheapest eligible model | Per-request model choice from benchmarks + price, in the same ecosystem as this design's first client | Server-side, multi-client routing; hardware; priorities; leases |
+| **NVIDIA NeMo Switchyard** | A Rust proxy/library: routes across providers, converts between OpenAI and Anthropic APIs, records metrics. A *stage router* reads conversation signals (tool results, errors) to decide most turns without an extra model call; an *escalation router* starts cheap and escalates when a judge flags an answer | Mid-session re-evaluation from conversation signals (cf. D4's every-Nth-request check) | Hardware; capacity; priorities |
+| **LLMRouter** (ulab-uiuc), **Plano** (Katanemo / DigitalOcean) | LLMRouter: a library of 16+ routers (KNN, LLM-based) over OpenAI-compatible servers. Plano: a proxy classifying intent with small models | Per-request model choice | Hardware; sessions; priorities |
+
+### 8.2 Features others have that this design should consider
+
+1. *Adopted (seventh round): when the first choice is unavailable, the router may route to a costlier or slower option.* **Retries, cooldowns and fallbacks on transient provider errors** (LiteLLM, OpenRouter, Portkey).
+   This design only re-routes when a provider disappears.
+2. *Adopted (seventh round), for a stronger guarantee of compute availability.* **Fallback when a key's budget runs out** (LiteLLM). It pairs naturally with the external server's
+   spend caps.
+3. *Adopted (seventh round).* **Load-aware affinity breaking** (llm-d): stickiness gives way when the warm provider's predicted
+   latency is much worse. That's a crisp way to phrase §4.2's switch rule.
+4. *Adopted (seventh round).* **Shedding the lowest priority with an explicit 429/503 under saturation** (Gateway API Inference
+   Extension flow control), instead of an unbounded queue.
+5. *Deferred (seventh round): not in v1, planned for later (§10).* **Response caching and guardrails** (Portkey). These are probably low-value for agentic coding,
+   where cache hit rates are likely low (*inference*), but worth an explicit "not in v1".
+6. *Decided: in v1 (D55).* **Observability and spend dashboards.** Every gateway has them; this design has only the routing
+   audit log (§4.10).
+
+### 8.3 Where this design stands out (a synthesis of the table, not a claim from any source)
+
+1. **A two-tier contract between hardware and routing.** LLM servers that own hardware publish a dynamic
+   catalogue of serving profiles: cost, speed by context, available capacity, readiness with an ETA, and each
+   profile's effect on the rest of the catalogue. One router federates many such servers, local and
+   external, through one interface. Every tool found sits on one side only:
+   - gateways treat providers as static endpoints;
+   - datacenter schedulers manage homogeneous replicas of one model;
+   - local swappers publish no contract upward.
+2. **Per-request hardware reconfiguration on consumer boards.** The server re-shapes salvaged BC-250s
+   and a Mac between "two small models" and "one large model across boards" as demand changes. GPUStack
+   and exo pool mixed hardware, but no tool found reconfigures the layout per request behind a
+   capacity-aware catalogue.
+3. **Urgency-driven eviction down through the hardware layer.** Priority queues exist (LiteLLM beta,
+   Inference Extension flow control), and Llumnix reschedules by priority. What wasn't found is this:
+   evicting an agent's lease, unloading its model and loading a bigger one across boards so that a
+   waiting human goes first.
+3a. **Server-side, shared, hardware-aware routing, not a per-client picker.** Pi already has several
+   client-side router extensions (`pi-triage-router` picks per request from benchmarks + price), and
+   NeMo Switchyard re-evaluates turns from conversation signals. None of them shares hardware between
+   clients, enforces priorities, or holds leases. Judges from the agent ecosystem may well know these
+   tools, so the pitch should name them and say what's different.
+4. **Routing economics at the session level.** Sessions are sticky; the cost of switching is computed
+   from the published prefill curves; switches happen at compaction and task boundaries. Prefix-cache-aware
+   routing (llm-d, Dynamo, AIBrix) picks among identical replicas per request. It never weighs moving a
+   session to a different model or provider.
+5. **One cost model across electricity and price lists.** Local cost comes from the electricity price and
+   measured power, cloud cost from price lists and spend caps, and the two are compared directly. The
+   energy-aware routing found targets datacenters.
+6. **Evidence-weighted quality.** The operator's own agentic-coding benchmark (ACE) outranks public
+   leaderboards, which are only a fallback. Eval-informed routing alone isn't new: Not Diamond trains
+   routers on your own evals. The distinctive part is ranking the sources by trust, plus evals built for
+   agentic coding with a specific harness.
+7. **The audience:** the local-model tinkerer on cheap hardware (Agentic Coding Evaluation (ACE)
+   §1's stated audience), not datacenter clusters.
+
+**Pitch framing (proposal):** the novelty is the **combination**: a hardware-aware local server and a
+cost- and quality-aware federating router, joined by an explicit contract. Each feature on its own has
+prior art. Claiming any single feature as new would be easy for a judge to knock down; claiming the
+combination is defensible on this evidence.
+
+### 8.4 Sources
+
+- LiteLLM: [routing and load balancing](https://docs.litellm.ai/docs/routing-load-balancing) · [budget fallbacks](https://docs.litellm.ai/docs/proxy/budget_fallbacks) · [request prioritization (beta)](https://docs.litellm.ai/docs/scheduler)
+- OpenRouter: [provider selection](https://openrouter.ai/docs/guides/routing/provider-selection) · [how model routing works](https://openrouter.ai/blog/insights/model-routing/) · [Auto Exacto](https://openrouter.ai/blog/announcements/auto-exacto/)
+- Portkey: [feature overview](https://portkey.ai/docs/introduction/feature-overview) · [gateway repo](https://github.com/Portkey-AI/gateway)
+- RouteLLM: [paper](https://arxiv.org/abs/2406.18665v4) · [project page](https://sky.cs.berkeley.edu/project/routellm/) · commercial routers survey: [Rerouting LLM Routers](https://arxiv.org/pdf/2501.01818)
+- Not Diamond: [training a custom router](https://notdiamond.readme.io/docs/router-training-quickstart) · [W&B Weave cookbook](https://docs.wandb.ai/weave/cookbooks/notdiamond_custom_routing)
+- vLLM Semantic Router: [paper](https://arxiv.org/pdf/2510.08731) · [signal-decision architecture](https://vllm.ai/blog/signal-decision)
+- llm-d: [KV-cache-aware routing](https://developers.redhat.com/articles/2025/10/07/master-kv-cache-aware-routing-llm-d-efficient-ai-inference) · [intelligent inference scheduling](https://developers.redhat.com/articles/2026/06/11/intelligent-inference-scheduling-llm-d-red-hat-ai) · [flow control](https://developers.redhat.com/articles/2026/08/27/llm-d-flow-control-priority-queuing-for-shared-gpu-inference)
+- Gateway API Inference Extension: [flow-control guide](https://gateway-api-inference-extension.sigs.k8s.io/guides/flow-control/)
+- NVIDIA Dynamo: [architecture](https://docs.nvidia.com/dynamo/latest/design-docs/overall-architecture)
+- AIBrix: [router design](https://aibrix.readthedocs.io/latest/designs/aibrix-router.html) · [paper](https://arxiv.org/html/2504.03648v1)
+- Llumnix: [paper](https://arxiv.org/abs/2406.03243) · [OSDI '24](https://www.usenix.org/conference/osdi24/presentation/sun-biao)
+- llama-swap: [README](https://raw.githubusercontent.com/mostlygeek/llama-swap/main/README.md) · [configuration](https://github.com/mostlygeek/llama-swap/wiki/Configuration)
+- llama.cpp router mode (secondary sources): [DeepWiki](https://deepwiki.com/ggml-org/llama.cpp/6.3-router-mode-and-model-management) · [issue #18035](https://github.com/ggml-org/llama.cpp/issues/18035)
+- GPUStack: [launch post](https://medium.com/@gpustack.ai/introducing-gpustack-an-open-source-gpu-cluster-manager-for-running-llms-0f0a3cb104a7) · [repo mirror](https://github.com/mfkiwl/gpustack)
+- exo: [repo](https://github.com/exo-explore/exo) · [DGX Spark + Mac Studio demo](https://www.tomshardware.com/software/two-nvidia-dgx-spark-systems-combined-with-m3-ultra-mac-studio-to-create-blistering-llm-system-exo-labs-demonstrates-disaggregated-ai-inference-and-achieves-a-2-8-benchmark-boost)
+- LocalAI: [P2P / federated inference](https://localai.io/features/distribute/)
+- Pi router extensions: [pi-triage-router](https://pi.dev/packages/pi-triage-router?name=openrouter) · [pi-model-auto](https://cdn.jsdelivr.net/npm/pi-model-auto@0.2.0/README.md) · [pi-model-dynamic-router](https://pi.dev/packages/@anierbeck/pi-model-dynamic-router)
+- NVIDIA NeMo Switchyard: [repo](https://github.com/NVIDIA-NeMo/Switchyard) · [routing overview](https://docs.nvidia.com/nemo/switchyard/routing/overview.md)
+- LLMRouter: [README](https://raw.githubusercontent.com/ulab-uiuc/LLMRouter/main/README.md) · Plano and others: [DigitalOcean router overview](https://www.digitalocean.com/resources/articles/best-llm-routers)
+- Energy-aware routing: [energy-per-token](https://arxiv.org/pdf/2603.20224) · [energy-aware routing to reasoning models](https://arxiv.org/pdf/2601.00823) · [cleanest-grid routing](https://arxiv.org/pdf/2608.06188)
+
+## 9. Decision record, with the reasoning behind each decision
+
+Every operator decision so far, in order. The **Why** column says where the reasoning came from:
+- **operator:** the reason the operator gave;
+- **analysis (accepted):** a reason from this note's analysis that the operator agreed with;
+- **not stated:** the operator gave no explicit reason.
+
+Superseded decisions stay listed so the reasoning trail survives.
+
+| # | Date / round | Decision | Why | Where |
+|---|---|---|---|---|
+| D1 | 2026-11-23 / 1 | Any registered provider is eligible, local or external | **operator:** the manager shouldn't be limited to local LLMs | §2 |
+| D2 | 2026-11-23 / 1 | Providers carry attributes: cost per token, prefill and generation speed, ACE task stats | **operator:** they let the manager work out the best option for each request | §2 |
+| D3 | 2026-11-23 / 1 | Two modes: the client names a model from a **dynamic** list, or the manager decides | **operator:** availability really changes, because hardware is shared between configurations | §2 |
+| D4 | 2026-11-23 / 1 | In manager mode: decide at session start, stay sticky, re-check every Nth request with a quick decision model, re-route only when it's worth the switching cost *(v1: the re-check covers only forced cases; benefit-driven switching is v2, D64)* | **operator:** switching has a real cost (redoing the prefill) | §2 |
+| D5 | 2026-11-23 / 1 | ACE never calls the manager | **operator:** routing logic in the path would skew the model evaluation | §2 |
+| D6 | 2026-11-23 / 1 | The manager may call ACE (via MCP) for performance stats *(superseded: LLM servers own quality data in model cards and DEALER reads them, D25/D61/D66. This resolution comes from the 2026-11-24 consistency pass)* | **operator:** to help select the optimal model | §2 |
+| D7 | 2026-11-23 / 1 | Clients are coding agents (Pi) now, a software factory later | not stated | §2 |
+| D8 | 2026-11-23 / 1 | The manager doesn't manage hardware; a dedicated model server does, and receives signals from the manager | **operator:** waking and powering down boards "looks like a job for a dedicated model server" | §2 |
+| D9 | 2026-11-23 / 2 | ~~Session identity = header + hash, or the hash alone~~ (superseded by D14) | **operator:** use whatever the client provides | §2 |
+| D10 | 2026-11-23 / 2 | **Multi-user with proper authentication from day one** | **operator:** marked IMPORTANT; no further reason given | §2, §4.10 |
+| D11 | 2026-11-23 / 2 | No local-only default; routing driven by attributes and estimated cost; a local provider's cost derived from the electricity price *(the "no local-only default" part is reversed by D79: external routing is off by default per client)* | **operator:** a more flexible configuration | §2, §4.9 |
+| D12 | 2026-11-23 / 2 | Switching happens at compaction and task boundaries in most cases | **analysis (accepted):** the history is rewritten there anyway, so the old cache is lost and switching is nearly free | §2, §4.2 |
+| D13 | 2026-11-23 / 3 | One local model server, one OpenAI-compatible endpoint, many models; the server configures hardware per requested model; a capacity-aware catalogue with cost, speeds by context and limitations | **operator:** the hardware setup is an internal detail the server should handle, not one endpoint per setup | §5.1 |
+| D14 | 2026-11-23 / 4 | The session header is required; identity = (principal, header) | **analysis (accepted):** compaction resets hash-only sessions, and identical starts collide | §2, §4.1 |
+| D15 | 2026-11-23 / 5 | Concurrency per model is published by the server (refined by D23) | **operator:** e.g. a one-board model could allow two sessions | §5.1 |
+| D16 | 2026-11-23 / 5 | External models sit behind a provider with the same interface, and can state no session limit | not stated (consistency with the local server) | §5.1 |
+| D17 | 2026-11-23 / 6 | Catalogue entries are serving profiles | **analysis (accepted):** the same weights behave very differently by engine and topology, so ACE must pin exact profiles | §5.1, §5.2 |
+| D18 | 2026-11-23 / 6 | No hardware detail leaves the server; the router reasons at the inference level | **operator:** separation of concerns. The server deals with boards and electricity; the router with inference cost and availability | §5.1 |
+| D19 | 2026-11-23 / 6 | Readiness is part of each profile's dynamic state | **operator:** it can be an important routing factor | §5.1 |
+| D20 | 2026-11-23 / 6 | ~~Requests carry urgency; humans first; the router may pause agent sessions and unload their models~~ *(superseded by D41: priority is per client, not by origin)* | **operator:** a human waiting (e.g. in a HITL phase) matters more than an agent, which can wait | §5.1 |
+| D21 | 2026-11-23 / 6 | The queue lives in the router; LLM servers never queue | **operator:** the router can then send a queued request to whichever server frees a suitable profile first | §5.1 |
+| D22 | 2026-11-23 / 6 | Leases can be evicted, with the request requeued with its full context | **operator:** to serve a more urgent request when no suitable profile is free | §5.1 |
+| D23 | 2026-11-23 / 6 | Local concurrency = free workers, at one session per worker | not stated. It also sidesteps the memory cost of multiple slots per worker (§5.2, item 10) | §5.1 |
+| D24 | 2026-11-23 / 6 | External limits = rate limits plus a maximum spend per day, week or month, set on the external server | **operator:** "no limit" really means rate and spend limits | §5.1 |
+| D25 | 2026-11-23 / 6 | External quality data: the external server asks ACE first, falling back to official benchmarks; the router trusts leaderboards less than ACE | **operator:** ACE has no frontier-model data yet, and its own measurements are more trustworthy than public leaderboards | §5.1 |
+| D26 | 2026-11-23 / 6 | One unified LLM-server interface, two implementations (local, external); the manager supports a **list** of servers | not stated. The operator rejected building the external provider into the manager | §5.1 |
+| D27 | 2026-11-23 / 6 | The Mac joins the local pool | **operator:** 36 GB of unified memory makes it a valuable worker. *Sourced caveat:* at the current wired limit it roughly matches 2 × BC-250 rather than exceeding it | §5.1 |
+| D28 | 2026-11-23 / 6 | Header details: a `400` without the header in both modes; `X-Session-Id`; the value unique per session, opaque, length-limited and principal-scoped | **analysis (accepted):** a static or guessable ID would bring back collisions or let one user hijack another's session | §4.1 |
+| D29 | 2026-11-24 / 7 | A minimum lease time, which urgent high-priority requests may override | **analysis (accepted):** prevents reload thrash. **operator:** the urgent exception | §5.1, §5.3 |
+| D30 | 2026-11-24 / 7 | Leases end by idle expiry, explicit release or a missed heartbeat | **analysis (accepted):** Pi never signals that a session is done, the factory does know when a task ends, and a heartbeat guards against a crashed router holding hardware | §5.3 |
+| D31 | 2026-11-24 / 7 | v1 evicts only between requests or before the first token. v2: an urgent user request may evict at any time | **analysis (accepted):** tokens already streamed can't be taken back. **operator:** the v2 extension | §5.1, §10 |
+| D32 | 2026-11-24 / 7 | The router weighs the cost of an eviction before evicting | **operator:** eviction has a real cost (re-prefill, reload) | §5.1 |
+| D33 | 2026-11-24 / 7 | Waiting clients need an unlimited idle timeout, or get an early retryable error | **analysis (accepted):** a queued request holds the client's HTTP connection open | §5.3 |
+| D34 | 2026-11-24 / 7 | ~~Urgency is authorised per credential~~ *(superseded by D41: priority is stored per client)* | **analysis (accepted):** otherwise every agent would claim to be a human | §5.1, §5.4 |
+| D35 | 2026-11-24 / 7 | If the first choice is unavailable, the router may fall back to a costlier or slower option | **operator:** keep serving rather than fail | §5.1, §8.2 |
+| D36 | 2026-11-24 / 7 | Budget-exhausted fallback to another model | **operator:** a stronger guarantee of compute availability | §5.1, §8.2 |
+| D37 | 2026-11-24 / 7 | Break stickiness when the warm provider becomes much slower | **operator:** agreed with the llm-d precedent (§8.2) | §5.1 |
+| D38 | 2026-11-24 / 7 | Shed the lowest priorities with a `429` under overload | **analysis (accepted):** better than queueing forever | §5.1, §8.2 |
+| D39 | 2026-11-24 / 7 | Response caching and guardrails are not in v1, but planned | **operator:** wanted as future features. *Inference:* they're likely low-value for agentic coding in v1 | §10 |
+| D40 | 2026-11-24 / 7 | ~~Multilevel prioritisation: origin (humans before agents) → per-principal level → per-request priority~~ *(origin level superseded by D41; the per-client and per-request levels continue as D43)* | **operator:** humans first; principals ranked among their own kind; per-request priority lets a client queue background work (e.g. a PR review) behind its important work | §5.1, §5.4 |
+| D41 | 2026-11-24 / 8 | No distinction between users and agents; priority comes only from each client's priority in the router's database; the admin may rank agents above humans | **operator:** credential types can't reliably tell users from agents (accepted from §5.4), and a per-client priority is simpler and more flexible | §5.1 |
+| D42 | 2026-11-24 / 8 | Clients without an explicit level get a default priority | **operator:** every client needs a priority | §5.1 |
+| D43 | 2026-11-24 / 8 | Priority scale 1–100 (100 = highest) for both client and request priority; default 50 for both | not stated | §5.1, §5.5 |
+| D44 | 2026-11-24 / 8 | A higher-priority client can evict a lower-priority client's lease. *Reading to confirm:* request priority doesn't evict on its own | **operator:** eviction follows individual client priority, not user type | §5.1 |
+| D45 | 2026-11-24 / 8 | Each queued request gets a TTL; on expiry it's rejected with a proper response | **operator:** instead of waiting forever (it bounds starvation) | §5.1, §5.5 |
+| D46 | 2026-11-24 / 8 | Readiness states `loaded` / `cold` / `asleep` / `unavailable` | **analysis (accepted)** | §5.3 |
+| D47 | 2026-11-24 / 8 | A hard maximum lease lifetime, with a default and a per-client override | not stated (the analysis: it caps hogging and forces re-evaluation) | §5.1, §5.5 |
+| D48 | 2026-11-24 / 8 | Aging for waiting requests; background requests exempt | **analysis (accepted):** prevents starvation, while background work is meant to wait | §5.1, §5.5 |
+| D49 | 2026-11-24 / 8 | An eviction budget, with a default and a per-client override | **analysis (accepted):** every eviction costs a re-prefill | §5.1, §5.5 |
+| D50 | 2026-11-24 / 8 | Authentication: OAuth2 and API keys | not stated | §5.1 |
+| D51 | 2026-11-24 / 8 | The scoring function stays open | **operator:** define it later | §7 |
+| D52 | 2026-11-24 / 8 | Retry counts, transient errors, cooldowns and the budget-fallback target are decided at implementation | **operator:** implementation-level questions | §7 |
+| D53 | 2026-11-24 / 8 | Core idea: the router routes on priority, request content, model availability and profile; two LLM-server implementations, the local one managing hardware. Exact interfaces are the next step | **operator** | §5.1 |
+| D54 | 2026-11-24 / 8 | The router doesn't measure external speeds; the external server supplies model-card information when ACE has none | not stated | §5.1 |
+| D55 | 2026-11-24 / 8 | Observability and spend dashboards in v1 | **operator:** "definitely from v1" | §5.1 |
+| D56 | 2026-11-24 / 8 | ACE MCP integration in v2; v1 uses model-card stats from the LLM servers *(v1 part refined by D66: the cards now carry pre-seeded ACE results)* | not stated. *Fact:* ACE has no MCP server yet (issue #62) | §5.1, §10 |
+| D57 | 2026-11-24 / 8 | Measuring power draw in v2, with an explicit note | not stated | §5.1, §10 |
+| D58 | 2026-11-24 / 8 | The name should stand out, in the spirit of A.C.E. (choice open) | **operator:** the hackathon favours originality | §11 |
+| D59 | 2026-11-24 / 9 | Only a client's assigned priority can evict; a request's declared priority only orders that client's requests (confirms D44). *Derived:* aging never grants eviction rights | **operator** | §5.1 |
+| D60 | 2026-11-24 / 9 | Client priority always takes precedence over request priority (strict order); a high-priority client's background work outranks a lower client's interactive work | **operator:** this is the expected behaviour | §5.1, §5.5 |
+| D61 | 2026-11-24 / 9 | "Model card" = the LLM server's own record about each model: possibly containing official-card information, enriched with the details the router needs | **operator:** the router needs decision-relevant details an official card lacks | §5.1 |
+| D62 | 2026-11-24 / 9 | v1 power figures are static values pre-seeded into each model profile on the server | **operator:** measurement waits for v2 (D57), but D11's cost model needs numbers now | §5.1 |
+| D63 | 2026-11-24 / 9 | §5.5's default values are accepted | **analysis (accepted)** | §5.5 |
+| D64 | 2026-11-24 / 9 | Benefit-driven mid-session switching goes to v2, with v1 designed with it in mind | **operator** | §5.1, §10 |
+| D65 | 2026-11-24 / 9 | The name is **DEALER + DECK** | **operator:** chose from §11's options; it stands out next to ACE (D58) | §11 |
+| D66 | 2026-11-24 / 10 | ACE results are pre-seeded into the enriched model cards in v1 (a static snapshot); only the live MCP integration stays in v2 | **operator:** adopted from the author's planning notes. The ACE link is the design's strongest point and costs no new infrastructure | §5.1, §10 |
+| D67 | 2026-11-24 / 11 | Two separate public repos, `StrGm-AI-Ltd/dealer` and `StrGm-AI-Ltd/deck`, Apache-2.0, created 2026-11-24 | **operator:** DEALER + DECK is StrGm AI Ltd's second product. Public and Apache-2.0, matching ACE | §5.1 |
+| D68 | 2026-11-24 / 11 | ACE benchmarks DEALER's `auto` against the best single setup, aiming at "the same functional score at X% lower cost"; design and timeline adjusted | **operator:** adopted from the author's planning notes, the strongest evidence for the design | §13 |
+| D69 | 2026-11-24 / 11 | v0.5 = the hackathon release, built 2026-11-25, with the demo moment and the mock DECK | **operator:** adopted from the author's planning notes| §13 |
+| D70 | 2026-11-24 / 11 | Time-boxing: v0.5 (hackathon) first, then v1 = the first fully working prototype | **operator:** agreed | §13 |
+| D71 | 2026-11-24 / 11 | Pitch and description: "infrastructure for agent fleets"; pitch the combination; name the prior art (LiteLLM, llm-d, Pi's router extensions) | **operator:** adopted from the author's planning notes | §14 |
+| D72 | 2026-11-24 / 12 | ACE results reach the model cards by a hand-run export step | **analysis (accepted)** | §5.1 |
+| D73 | 2026-11-24 / 12 | v0.5 = only features deliverable in 6 hours of hackathon time, chosen for the most value to the judges | **operator:** the hackathon's real time budget | §13 |
+| D74 | 2026-11-24 / 12 | The server answers blockers in lease terms ("these lease IDs block profile X") | **analysis (accepted, review SA1):** eviction needs it without breaking D18 | §15 |
+| D75 | 2026-11-24 / 12 | ACE runs get exclusive, non-evictable access to their profile. On local hardware, ACE evaluations don't overlap with DEALER traffic, while ACE still serves stats; lifted in production | **operator:** evaluation must not be disturbed (review SA2) | §5.1, §15 |
+| D76 | 2026-11-24 / 12 | A per-client lease cap; a lease becomes reclaimable at a request boundary once someone is waiting and M has passed | **analysis (accepted, review SA3)** | §15 |
+| D77 | 2026-11-24 / 12 | The lease state machine; M starts at ready | **analysis (accepted, review SA5)** | §15 |
+| D78 | 2026-11-24 / 12 | Client timeout settings (e.g. Pi's 300 s default) are the client's concern; DEALER documents its requirements | **operator:** it's specific to each coding agent's configuration | §15 |
+| D79 | 2026-11-24 / 12 | External routing (direct or through fallbacks) is configurable per client and disabled by default | **operator** (review SA8). Reverses part of D11 | §4.3, §15 |
+| D80 | 2026-11-24 / 12 | The server answers a quote request: uncached tokens and time to first token per profile | **analysis (accepted, review AI2):** existing caches make "switch = a full re-prefill" wrong in both directions | §15 |
+| D81 | 2026-11-24 / 12 | Virtual models tiered by context window (e.g. `auto-65k`), aggregated by DEALER from the windows servers report; format translation per target | **operator** (review AI3) | §15 |
+| D82 | 2026-11-24 / 12 | The minimal `auto` rule: hard filters → quality floor → fastest expected completion → cost as tie-breaker | **analysis (accepted, review AI5)** | §15 |
+| D83 | 2026-11-24 / 12 | The hackathon cut: API keys, one local server with 3 profiles, eviction between requests, explicit + trivial `auto`, a simulated DECK | **analysis (accepted, review SA11)** | §13 |
+| D84 | 2026-11-24 / 12 | Equal priorities contending for one profile → time-slice | **operator** | §5.1 |
+| D85 | 2026-11-24 / 12 | v0.5: API keys are enough; the demo runs on the DECK stub | **operator** | §13 |
+| D86 | 2026-11-24 / 12 | Cloud vendors reached through OpenAI-compatible endpoints, as long as that won't bite later | **operator.** Caveats checked 2026-11-24 (§13) | §13 |
+| D87 | 2026-11-24 / 12 | The design review is filed as its own note | **operator** | §15 |
+| D88 | 2026-11-24 / 13 | Priority ≥ 90 overrides the eviction budget (option B) | **operator:** "priority overrides the eviction budget". The threshold is recorded as ≥ 90, since a blanket override would make the budget a no-op (only higher priorities evict, D44) | §5.1, §5.5 |
+| D89 | 2026-11-24 / 13 | The external LLM server uses native adapters internally where needed (Anthropic first, for prompt caching); DEALER ⇄ external server stays OpenAI-compatible; v1 may start OpenAI-compatible only | **analysis (accepted):** the OpenAI-compatibility layers drop caching and reasoning features (§13.0) | §13.0 |
+| D90 | 2026-11-24 / 13 | The v0.5 tech stack is Java 21 / Spring Boot 3 | **analysis (accepted):** the operator's fastest stack, and ACE's | §13.0 |
+
+## 10. Memo: planned for future versions (not in v1)
+
+Decided 2026-11-24 (seventh round): these are deliberately **out of v1 but planned**, so they don't get
+lost or re-argued as omissions.
+
+| Feature | Planned for | Why it waits | What it will need |
+|---|---|---|---|
+| **Mid-stream eviction for urgent user requests** | v2 (an explicit operator note) | v1 evicts only between requests or before the first token, because already-streamed tokens can't be taken back (§5.3) | A way to handle the half-sent response: fail it and let the agent retry, or stop streaming to agents so an abort stays invisible |
+| **Response caching** (exact and semantic) | A future version | Probably low-value for agentic coding, where requests rarely repeat (*inference, not measured*) | Prior art: Portkey's simple and semantic caching (§8.1) |
+| **Guardrails** (e.g. PII redaction) | A future version | Not needed for the v1 scope | Overlaps with data egress (§4.3): a guardrail could enforce the optional local-only policy (§7, decision 2a) |
+| **ACE MCP integration** | v2 (D56) | ACE has no MCP server yet (issue #62, labelled relevance: none, urgency: low) | Issue #62 delivered. Until then, v1 uses **ACE results pre-seeded into the model cards** as a static snapshot, refreshed by hand (D66) |
+| **Measuring power draw per setup** | v2 (D57; explicit note) | Deferred by the operator | A metering method per worker. Until then, v1's electricity-derived cost (D11) runs on configured estimates (§5.5) |
+| **Benefit-driven mid-session switching** (cheaper, stronger or lighter elsewhere) | v2 (D64) | The router can't know how long the rest of a session will be, so whether a move pays off is uncertain | v1 builds the general "move session" operation for its forced cases, with the decision as a pluggable policy, and records per-session data (tokens, re-prefill estimates, request rate) for v2's policy |
+
+## 11. Naming: options (proposals, 2026-11-24)
+
+The operator wants a name that stands out, in the spirit of **A.C.E.** (Agentic Coding Evaluation).
+"Cluster manager" and "model provider manager" were descriptive working names. Each candidate below was
+checked with one web search for an existing LLM router or project of the same name (2026-11-24). That's
+a collision check, **not a trademark search**.
+
+| Name | Expansion | Why it fits | Collision check |
+|---|---|---|---|
+| **DEALER** (+ **DECK**) | DEALER: *Dynamic Engine for Allocating LLM Execution Resources*. DECK: the pool of LLM servers it deals from | The same card family as ACE: *"ACE tells you which cards win; DEALER deals them from the DECK."* A session's lease is its "hand" | No LLM router named Dealer found. Caveat: "dealer" also has a slang meaning |
+| **DEAL** | *Dynamic Execution Allocation Layer* | Shorter, same family: "ACE + DEAL" | Not separately checked |
+| **MARSHAL** | *Model Allocation & Routing Scheduler for Heterogeneous Accelerated LLMs* | A marshal directs traffic and decides who goes first: routing plus priorities | None found |
+| **BATON** | *Broker Allocating Tasks Over Nodes* | A conductor's baton directs the players; "passing the baton" = handing a session to another server | None found |
+| ~~TRIAGE~~ | — | Fits prioritisation well | **Taken:** `pi-triage-router`, a Pi extension in this design's own ecosystem, and a 2026 arXiv paper, *Triage*, on routing SE tasks to LLM tiers |
+| ~~SWITCHYARD~~ | — | The rail-yard metaphor (re-coupling boards) | **Taken:** NVIDIA NeMo Switchyard, an LLM routing library |
+| ~~ARBITER~~, ~~TIDE~~ | — | — | **Crowded:** several small "Arbiter" routing projects; several LLM-inference papers named TIDE |
+
+**Chosen by the operator (ninth round, 2026-11-24): DEALER + DECK.** It makes a memorable family with ACE, and it maps onto the architecture: the
+router deals from a deck of LLM servers, and ACE scores the cards.
+
+Name-check sources: [pi-triage-router](https://pi.dev/packages/pi-triage-router?name=openrouter) · [Triage paper](https://arxiv.org/pdf/2604.07494) · [NeMo Switchyard](https://github.com/NVIDIA-NeMo/Switchyard) · [a TIDE paper](https://arxiv.org/html/2602.05145) · [an Arbiter routing project](https://dev.to/sabby3861/i-spent-ps300-on-ai-api-calls-for-a-kids-app-then-i-built-a-router-that-cut-it-to-ps40-3c2g)
+
+## 12. (Omitted from this public edition)
+
+This section is kept in the author's private notes.
+
+## 13. Release plan and scoping round (eleventh round, 2026-11-24)
+
+### 13.0 The v0.5 hackathon cut: 6 hours on a DECK stub (twelfth round, 2026-11-24)
+
+**Decided:**
+- v0.5 contains only what's deliverable in **6 hours of hackathon time** on 2026-11-25, chosen for the
+  most value to the judges (D73).
+- It runs on a **DECK stub**, with API keys only (D83, D85).
+- **This cut replaces the v0.5 column of the table below.**
+
+**The v0.5 plan** (proposals; timings are estimates):
+
+| Priority | Item | Est. |
+|---|---|---|
+| **Must** | **DECK stub**, in `StrGm-AI-Ltd/deck`: an OpenAI-compatible chat endpoint streaming fake tokens at each profile's simulated decode speed; a catalogue of 3 profiles (two one-board, one two-board) with readiness, limitations and context windows; atomic lease acquire/release/evict; blockers in lease terms (D74); a simulated load time; the minimal lease state machine (D77) | 1.0 h |
+| **Must** | **DEALER core**, in `StrGm-AI-Ltd/dealer`: `/v1/chat/completions` with streaming passthrough, and `/v1/models` aggregated, including an `auto-65k` virtual model (D81) with a trivial rule (the first free profile with a big enough window). API keys + client priority from a config file; required `X-Session-Id` → `400`; sticky session → lease; the router queue (client priority, request priority, arrival); eviction of a strictly lower-priority lease at the next request boundary, using the stub's blockers, then requeue; minimum lease time and idle expiry | 2.0 h |
+| **Must** | **A live dashboard**: one web page polling DEALER's state (the queue, leases with their states, an eviction log, per-session token counts) | 1.0 h |
+| **Must** | **A demo driver**: scripted **simulated agents** plus a high-priority "human" client, run with one command. *Why not real Pi:* the stub's fake tokens can't drive a real agent's tool loop | 0.5 h |
+| **Must** | **READMEs** for both repos with the §14 framing and an architecture diagram; the pitch slides | 0.5 h |
+| Should | Time-slicing between equal priorities (D84) via contended-lease reclaim (D76); queue TTL → `503`; a per-client lease cap; recording the demo video with ACE §30's recipe | if time remains |
+| Won't (v1+) | Real hardware, the external DECK, OAuth2, heartbeat, hard lifetime, eviction budget, aging, shedding, fallbacks, the quote operation, the cost model, ACE data, format translation, full dashboards | — |
+
+**Tech stack: decided (D90): Java 21 / Spring Boot 3,** the operator's fastest stack and the same as ACE's.
+
+**OpenAI-compatible endpoints for cloud vendors (D86): what could bite.** Checked 2026-11-24 against
+vendor docs and forums:
+- **Anthropic** ([OpenAI SDK compatibility](https://platform.claude.com/docs/en/api/openai-sdk)):
+  - the compatibility layer doesn't return Claude's thinking content;
+  - some language versions of the page list PDF processing, citations, thinking and **prompt caching** as
+    native-API features;
+  - all system and developer messages are concatenated into one;
+  - the layer is described as mainly for testing and comparison, not a long-term production path.
+- **Gemini** ([OpenAI compatibility](https://ai.google.dev/api/compatibility); Google AI forum threads):
+  - it's still in beta;
+  - unlisted parameters are silently ignored, and Gemini-specific features need `extra_body`;
+  - logprobs and the Responses API aren't supported, per forum reports.
+- **What matters most for agent sessions** (*inference*): **prompt caching**. Agents resend the whole
+  history on every request, so losing caching on Anthropic models would multiply input cost. Losing
+  reasoning content can also hurt multi-turn tool use.
+- **Proposed escape hatch, consistent with D26 and D86:** keep DEALER ⇄ external-server traffic
+  OpenAI-compatible (one dialect for DEALER), but let the external LLM server use **native adapters
+  internally** where it matters, starting with Anthropic's Messages API for caching. v1 can start with
+  OpenAI-compatible endpoints only. **Adopted (D89).**
+
+**Decided:**
+- **v0.5 is built at the hackathon on 2026-11-25** and includes the demo moment and the mock DECK (D69).
+- **v1 is the first fully working prototype** (D70).
+- **ACE's benchmark of DEALER's `auto`** is a planned deliverable (D68).
+
+**Proposed and awaiting the operator's confirmation:** which features land where. The cut for v0.5 is
+deliberately hard. It has to be buildable in one day, it must produce the demo moment, and it must
+show the architecture that §8.3 claims.
+
+| Feature | v0.5 (hackathon) | v1 (first working prototype) | v2 | Later |
+|---|---|---|---|---|
+| **DEALER** OpenAI-compatible endpoint (`/v1/chat/completions` with streaming passthrough, `/v1/models` aggregated) | ✅ | | | |
+| Required `X-Session-Id`, sticky session → lease (D14, D28) | ✅ | | | |
+| A **list** of DECK servers (D26) | ✅ from config (demo: two mock DECKs, "local" and "cloud") | ✅ real local + external | | |
+| Explicit-model mode (D3) | ✅ | | | |
+| `auto` mode | ⚪ stretch: a trivial rule (the first free profile, local first) | ✅ the minimal decision rule (§15, AI5) | | |
+| Priority: per-client 1–100 + per-request 1–100, strict order, evicts by client priority (D43, D59, D60) | ✅ API keys in a config file | ✅ in a DB, with per-client overrides | | |
+| Router-level queue + queue TTL → `503` (D21, D45) | ✅ | | | |
+| Leases: acquire and release, minimum lease time, idle expiry, eviction **between requests** + requeue (D22, D29–D31) | ✅ | | | |
+| Heartbeat, hard lifetime, eviction budget, aging with the background exemption (D30, D47–D49) | | ✅ | | |
+| `429` shedding (D38) | | ✅ | | |
+| Fallbacks: unavailable → costlier or slower; budget fallback; breaking stickiness (D35–D37) | | ✅ | | |
+| **Live demo dashboard** (queue, leases, evictions, per-session tokens) | ✅ the demo surface | ✅ full observability and spend dashboards (D55) | | |
+| Auth | ✅ API keys (enough for "multi-user from day one", D10) | ✅ OAuth2 + API keys (D50) | | |
+| **DECK** server interface (catalogue of profiles with readiness, limitations, static cost and speed; atomic lease acquire/release/evict; chat) | ✅ v0 | ✅ hardened: lease state machine, blockers in lease terms, quote operation (§15) | | |
+| **Mock DECK** (simulated workers, load times, prefill/decode speeds, token streaming; deterministic and configurable) | ✅ runs the demo and the tests anywhere | ✅ kept for the tests and CI | | |
+| Real local DECK: BC-250 ×2 + Mac, profile reconfiguration, `cold`/`asleep` readiness with WoL, measured load and boot times | ⚪ stretch: one real backend passthrough (e.g. oMLX on the Mac), no reconfiguration | ✅ | | |
+| External DECK: OpenAI-compatible cloud endpoints, rate limits, spend caps (D24) | | ✅ | | |
+| Enriched model cards: static power values (D62), **pre-seeded ACE results** (D66) | ⚪ static numbers in the mock | ✅ | | |
+| Cost model (electricity-derived, D11) | ⚪ static per-profile numbers | ✅ | | |
+| **ACE benchmark of DEALER `auto` vs the best single setup** (D68) | | ✅ the headline number | | |
+| Interface hardening from the review: per-client lease cap, contended-lease rule, `auto` capability tiers, egress filter on every fallback path (§15) | | ✅ proposed | | |
+| Live ACE MCP integration (issue #62) | | | ✅ (D56) | |
+| Power-draw measurement | | | ✅ (D57) | |
+| Benefit-driven mid-session switching | | | ✅ (D64) | |
+| Mid-stream eviction for urgent requests | | | ✅ (D31) | |
+| Response caching, guardrails | | | | ✅ (D39) |
+
+✅ = in scope · ⚪ = stretch / reduced form
+
+**The v0.5 demo moment** (D69), on the mock DECK, time-compressed:
+1. Two Pi agents, each on its own API key at the default priority 50, run background work. Each holds a
+   lease on a small "one-board" profile.
+2. A higher-priority client (e.g. 80) requests the large "two-board" model.
+3. DEALER evicts the agents' leases at their next request boundary and requeues their requests.
+4. The mock DECK "reconfigures": a simulated load time, after which the large profile's readiness turns
+   `loaded`.
+5. The high-priority client is served. When its lease ends, the agents' requests are served again from
+   the queue.
+
+All of it is visible live on the dashboard, and the run is filmed with ACE §30's narrated-demo recipe
+(Agentic Coding Evaluation (ACE)).
+
+**ACE benchmark of `auto` (D68).** This is proposed design; the method still needs settling.
+- **Setup:** ACE registers DEALER's endpoint as one more provider (model `auto`) through its provider
+  registry (`POST /api/providers` already works for LAN servers, Two BC-250 Boards — Distributed llama.cpp Inference §10).
+- **Comparison:** the same task rung, harness and budgets against each single setup run directly.
+  Compare functional score and cost per task.
+- **Consistency with D5:** ACE's normal model runs stay direct. Here ACE evaluates *DEALER itself* (§6).
+- **Constraints:**
+  - The direct single-setup runs must not share hardware with the `auto` run at the same time (§15, SA2).
+  - DEALER must report per-session cost (v1's cost model and spend dashboards).
+  - Quote the result with ACE's own statistical caveats: k runs, and the permutation test
+    (Agentic Coding Evaluation (ACE) §10–§11).
+
+## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
+
+Decided (D71). It applies to the hackathon pitch, the repo descriptions and the READMEs:
+- **Framing: "infrastructure for agent fleets",** not a homelab cluster. Lead with the problem: many
+  agents and humans share scarce local accelerators plus paid cloud models.
+- **Pitch the combination, not any single feature** (§8.3). Every feature on its own has prior art.
+- **Name the prior art and say what's different:**
+  - **LiteLLM, OpenRouter, Portkey:** gateways over static endpoints.
+  - **llm-d / Dynamo / AIBrix:** schedulers over homogeneous datacenter replicas.
+  - **Pi's router extensions, NeMo Switchyard:** per-request pickers and signal-based re-evaluation.
+  - **DEALER + DECK:** a server-side router shared by many clients over hardware-aware LLM servers, with
+    priority and lease semantics, electricity vs. cloud cost, and ACE-measured quality.
+- **Say "per lease", not "per request",** for hardware reconfiguration (§15, AI10).
+- **Pitch line:** *"ACE tells you which cards win; DEALER deals them from the DECK."*
+- **Repo descriptions as set on 2026-11-24:**
+  - `dealer`: *"DEALER — the router for agent fleets: one OpenAI-compatible endpoint that routes agent
+    sessions across local and cloud LLM servers by priority, availability, cost and ACE-measured
+    quality."*
+  - `deck`: *"DECK — LLM servers for agent fleets: a capacity-aware catalogue of serving profiles over
+    local hardware and cloud models, with leases."*
+- **Once it exists, put the headline number first:** the ACE result for `auto` (D68).
+
+## 15. Design review summary (2026-11-24)
+
+An independent review agent, briefed as an expert software architect plus an expert AI engineer,
+assessed the design against best practice for correctness, completeness and clarity. It worked
+read-only. It checked claims against this note, the cited wiki notes and the installed Pi 0.85.1. It ran
+before D66, so it doesn't cover it.
+
+**Verdict.**
+- The design is careful and honest about its evidence: labelled inferences, a real decision trail, and
+  "not found" claims.
+- It's **not yet ready for the interface step**, because of contract gaps and one scheduling failure
+  under contention.
+- The "combination" pitch holds up, but v1 was too big for a hackathon (now cut as v0.5 in §13).
+
+**HIGH findings** (all proposed fixes, not yet decided; placed in §13):
+
+| ID | Finding | Proposed fix |
+|---|---|---|
+| SA1 | The router can't work out which leases block a profile, because D18 forbids footprints | The server answers in lease terms: `blockers(X) → lease ids`, or it picks the minimal eviction set |
+| SA2 | ACE calls the server directly and the server never queues: two schedulers, catalogue races | Atomic server-side lease acquisition (with a catalogue generation number); possibly ACE via DEALER as a pinned passthrough |
+| SA3 | Equal priorities + busy hardware → waiters hit the 30-min queue TTL long before the 4-h lifetime ends; no per-client lease cap | A per-client lease cap; leases become reclaimable at a request boundary once someone is waiting and M has passed; a TTL consistent with lease turnover |
+| SA5 | No lease lifecycle for `cold`/`asleep` profiles | A state machine: requested → loading → ready → active ⇄ idle → released / evicted / expired; M starts at ready |
+| SA6 | Pi's defaults break long waits: a 300 s idle timeout (checked: `DEFAULT_HTTP_IDLE_TIMEOUT_MS = 300_000`); per the review, `Retry-After` > 60 s fails immediately and agent retries ignore it | Make `httpIdleTimeoutMs: 0` a stated client requirement; hold headers while queued; report errors in-stream once headers have gone out |
+| SA8 | An eviction plus a fallback can move a session to the cloud because of *another tenant's* priority | Settle 2a; an egress filter on every fallback path |
+| SA11 | v1 was too big for a hackathon | Done: the v0.5 cut in §13 |
+| AI1 | Compaction switches are cheaper, not free (the preamble is cached on the old server; the compaction call changes the prefix) | Applied as a correction in §4.2 |
+| AI2 | "Switch = a full re-prefill" ignores existing caches (oMLX's SSD cache, llama.cpp slot saving) | A quote operation on the server: uncached tokens and time to first token per profile |
+| AI3 | `auto` needs a defined set of capabilities (reasoning format, compat settings, window tiers) | Tiered virtual models (`auto-64k`, `auto-256k`) plus per-target format translation |
+| AI5 | `auto` has no decision rule in v1 (D51); the cost model should include holding cost | A minimal rule: hard filters → quality floor → fastest expected completion → cost as tie-breaker |
+
+**MEDIUM and LOW findings, in brief:**
+- SA4: budget vs. priority precedence, and the full ordering key.
+- SA7: a single router is a single point of failure; no persistence.
+- SA9: where cloud keys and spend caps live; pre-reserving cost for streams.
+- SA10: a metric set, and the mock DECK for tests (now in v0.5).
+- AI4: the ~80 s figure is really ~168 s (corrected in §4.2).
+- AI6: quality priors need their sources weighted.
+- AI7: Pi's compaction and branch calls are extra requests within a session.
+- AI8: mid-stream upstream crashes need an in-stream error.
+- AI9: Pi can send `x-session-id` from config (corrected in §4.1).
+- AI10: prior art missing from §8: Ollama's scheduler, vLLM's production stack, SGLang's router,
+  LMCache, Paddler (*from memory*). Say "per lease".
+- CC1: about a dozen places still lean on superseded decisions (consistency pass pending).
+- CC2: add a glossary.
+
+**The review's questions for the operator** (open):
+1. ACE sharing hardware with routed sessions, or reserving it; ACE via DEALER as a passthrough?
+2. Equal priorities contending for the only profile: time-slice, fall back to cloud, or fail fast?
+3. Should the eviction budget give way to priority ≥ 90?
+4. May a fallback move a session to the cloud without the key opting in?
+5. Which `auto` window tiers to expose to Pi?
+6. Is OAuth2 needed for the demo, or are API keys enough? (§13 proposes API keys for v0.5.)
+7. Measure load and boot times before the hackathon, or demo on the simulated DECK? (§13 proposes
+   simulated.)
+8. Cloud through OpenAI-compatible endpoints only, or native APIs too?
+
+**Status after the twelfth round (2026-11-24).** Full report: DEALER + DECK Design Review (2026-11-24).
+- **Adopted:**
+  - SA1 → D74; SA2 → D75 (exclusive ACE leases); SA3 → D76 + D84 (time-slicing); SA5 → D77.
+  - AI2 → D80 (quote operation); AI3 → D81 (tiered virtual models); AI5 → D82 (minimal `auto` rule).
+  - SA11 → D83 (the hackathon cut).
+- **Decided differently:**
+  - SA6: client timeouts are the client's concern (D78).
+  - SA8: external routing is off by default per client (D79).
+- **Corrections applied:** AI1 and AI4 in §4.2, AI9 in §4.1.
+- **Consistency pass:** CC1 done (§1, §2 annotations, §4.3, §4.6, §4.10, §5.2 item 11, §5.3, §5.5, §6, §7
+  footer, §8.2, §8.3, D4, D6, D11). CC2: glossary in §0.
+- **Questions answered:** 1 (D75), 2 (D84), 4 (D79), 5 (D81), 6 (D85), 7 (D73/D83), 8 (D86).
+- **Question 3** (eviction budget vs. priority ≥ 90): decided (D88), priority ≥ 90 overrides the budget.
+- **Still open:** the MEDIUM/LOW findings (SA4, SA7, SA9, SA10, AI6–AI8, AI10).
+
