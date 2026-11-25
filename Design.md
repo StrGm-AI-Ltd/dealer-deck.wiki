@@ -82,13 +82,13 @@
 > - the external server uses native adapters internally, behind OpenAI-compatible traffic to DEALER;
 > - the v0.5 stack is **Java 21 / Spring Boot 3**.
 >
-> **Published 2026-11-24:** a **public edition** of this note is the
+> **Published 2026-11-24, last re-exported 2026-11-25 (rounds 17–19):** a **public edition** of this note is the
 > [Design page in the dealer wiki](https://github.com/StrGm-AI-Ltd/dealer/wiki/Design). The
 > [deck wiki's Home](https://github.com/StrGm-AI-Ltd/deck/wiki) points to it.
 > - The public edition omits §12, removes the LAN IP, turns vault links into plain text and callouts
 >   into GitHub alerts.
 > - **This note stays the source of truth.** The wiki copy is a manual export, so re-export it after
->   changes.
+>   changes with `scripts/export_public.py` (its header gives the steps).
 >
 > **Milestones (2026-11-24):** `v0.5` (due 2026-11-25, the hackathon), `v1` and `v2` exist in both
 > [dealer](https://github.com/StrGm-AI-Ltd/dealer/milestones) and
@@ -1681,12 +1681,12 @@ window, $0.10 / $0.10 / $0.30 per million input / cached / output tokens, `fp8`)
 `meta-llama/Llama-3.3-70B-Instruct` wasn't available. The first real Nebius completion (open in §13.4)
 was checked on this release.
 
-**Built and pushed, not merged:** branch `deck-model-profiles` (`b46ac53`, 20:04 GMT) implements D110–D112
+**Built, and merged to `main` on 2026-11-25:** branch `deck-model-profiles` (`b46ac53`, 20:04 GMT) implements D110–D112
 in `deck.yaml`, the stub and the external server, and D114–D115 in `dealer.yaml`, DEALER and the UI. The
 API documents' examples were replaced with live responses, and named examples moved to
 `components/examples`. The `api` build cleans its generated output, so a renamed schema leaves no stale
-class behind. dealer#94 takes it to `main`, with dealer#91 and #92 merged into it (§13.6); open at
-2026-11-25 23:10 GMT.
+class behind. dealer#94 took it to `main`, with dealer#91 and #92 merged into it (§13.6): merged by the
+operator on 2026-11-25 at 23:05 GMT (merge commit `a92282e`).
 
 **API review:** an independent API review, from the perspective of an expert API developer, assessed both APIs for completeness,
 correctness and clarity. Its 28 findings are dealer#63–#90 (7 `priority: must`, 21 `priority: should`),
@@ -1705,7 +1705,7 @@ ran on local oMLX (131 s, 12,913 prompt tokens), and a Pi tool call ran on Nebiu
 OpenAI-compatible provider, `local` included), D120 (the "DECK server" names), D121 (one module per DECK
 server).
 
-**Built and pushed** (true at 2026-11-25 23:00 GMT, re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck`):
+**Built and merged to `main`** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck --state merged`):
 - dealer#91 (`81-leases-unknown-profile` → `deck-model-profiles`, commit `23b84d5`): D118. Merged by the
   operator at 22:49 GMT (merge commit `4d8e250`); dealer#81 closed by hand, pointing at it. The branch is
   deleted.
@@ -1714,7 +1714,7 @@ server).
   D120 and adds `AbstractDeckServer`; `4ec377d` implements D121. `scenario.sh` gains `VIP_MODEL` (default
   `large`, so `demo.sh` is unchanged).
 - `deck-model-profiles` (round 18's DECK model-profiles redesign, `b46ac53`, §13.5) now holds both PRs.
-  dealer#94 takes it to `main`, awaiting the operator's review.
+  dealer#94 took it to `main`: merged by the operator at 23:05 GMT (merge commit `a92282e`).
 
 **Checked on the running services (2026-11-25):** from `deck-stub.jar` and `deck-openai.jar`, the full
 lease lifecycle and its errors on the stub; the Nebius preset with its budget and error paths (base URL
