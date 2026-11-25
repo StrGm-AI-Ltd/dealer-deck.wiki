@@ -2,9 +2,9 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-11-24.**
-> - Nothing here is implemented yet. v0.5 is being built at a hackathon on 2026-11-25 (§13.0). The
->   backlog is tracked in the repos' issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
+> **Public edition of the design document, exported from the author's notes on 2026-11-25.**
+> - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
+>   then is in §13.5 and §13.6. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
 >   research notes. The figures quoted here are copied from them.
 > - "The operator" means the project's author. Decisions are recorded per round, with their reasoning, in
@@ -1239,6 +1239,22 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D103 | 2026-11-24 / 16 | DEALER and DECK each expose a REST API for metrics and observability (DECK: its cluster configuration, profiles, leases and usage). The UI is a separate Vaadin app, `dealer-ui`, as with ace-service and ace-ui-vaadin; the servers define no UI. In v0.5 it's the demo's live view, replacing the dashboard page | **operator** | §13.3 |
 | D104 | 2026-11-24 / 16 | The DECK API requires key-based auth. In v0.5, DECK stores no provider credentials: DEALER holds them and sends them with each request, and the external DECK server forwards them to the provider. v2 locks them inside DECK, so a DEALER leak can't reach the providers (dealer#36) | **operator.** The header name `X-Provider-Authorization` and DEALER's per-server DECK key are proposals | §13.3 |
 | D105 | 2026-11-24 / 16 | One OpenAPI DECK interface covers local and external servers, with two implementations: Nebius Token Factory (v0.5) and the local server (a stub in v0.5, real hardware in v1). Reframes D93 | **operator** | §13.3 |
+| D106 | 2026-11-24 / 17 | External DECK servers support per-model instance budgets (`maxLeases`): at most N concurrent leases on a model, e.g. to cap an expensive one. Over budget, `POST /leases` answers `409` with the blocking leases, so DEALER queues or evicts by client priority as for local hardware. Amends D92 ("leases always granted") | **operator** | §13.4 |
+| D107 | 2026-11-24 / 17 | Spring Boot 4.1.1 and Vaadin 25.2.8 in every module (the versions ace-ui-vaadin uses). Amends D90 (Spring Boot 3) | **operator** | §13.4 |
+| D108 | 2026-11-24 / 17 | The monorepo is renamed `StrGm-AI-Ltd/dealer-deck` (GitHub redirects the old URLs) | **operator** | §13.4 |
+| D109 | 2026-11-24 / 17 | The hackathon build order and cuts: API definitions → skeleton with generation and Swagger UI → DECK stub → Nebius DECK → DEALER routing with eviction and reservations → metrics APIs and a plain Vaadin view → `demo.sh` and README. Cut: the heavier tests and all should-haves | **operator** | §13.4 |
+| D110 | 2026-11-24 / 18 | DECK model profiles: `/catalogue` becomes `/model-profiles` (`ModelProfiles`, `ModelProfile`). Readiness is `loaded` or `unloaded` (was `loaded`, `cold`, `asleep`, `unavailable`). Every profile has `loadingTimeMs` (null where the server has no load step), replacing `etaSeconds`. Limitations are structured: `leaseReductions: [{profileId, leases}]`, how many fewer leases another profile can grant while this one holds a lease (was a list of profile ids). Prefill and decode speeds are points by context size, `speeds: [{contextTokens, prefillTokensPerSecond, decodeTokensPerSecond}]`; the TTFT field goes | **operator** (the list of points, `loadingTimeMs` on every profile, the `leaseReductions` object and dropping TTFT were the options the operator chose) | §13.5 |
+| D111 | 2026-11-24 / 18 | `GET /leases?profileId=` lists a DECK server's active leases (`loading`, `ready`), oldest first, so DEALER can choose a lease to evict. To free a profile, DEALER also looks at the leases on the profiles whose `leaseReductions` name it | **operator** (the endpoint); the description is a proposal | §13.5 |
+| D112 | 2026-11-24 / 18 | Model profiles carry their quantization, so DEALER can weigh quality against speed and cost when it plans a route: `format` as the provider or runtime names it (e.g. `fp8` and `fp4` from Nebius's catalogue, `q4_k_m` for a GGUF) and a nominal `bitsPerWeight`. Null when the server doesn't know | **operator** | §13.5 |
+| D113 | 2026-11-24 / 18 | The DECK API keeps its own style: camelCase, with resources (model profiles, leases, state) that aren't modelled on OpenAI's. Only its chat endpoint follows OpenAI. Reverses an instruction earlier in the same round that both APIs be OpenAI-style | **operator** | §13.5 |
+| D114 | 2026-11-24 / 18 | The whole DEALER API is snake_case, the metrics API and the planned client API included: its OpenAI-compatible endpoints must be, so it's the one style they can all share. `/v1/models` and the metrics API rename `server` to `deck_server`, and `egress` to `server_type`, an enum of `local` and `external` | **operator** | §13.5 |
+| D115 | 2026-11-24 / 18 | Times in the DEALER API are Unix seconds, as in OpenAI's API: `/v1/models`' `created` is DEALER's start time and required; the metrics API's `atMs` (milliseconds) becomes `created_at` | **operator** | §13.5 |
+| D116 | 2026-11-24 / 18 | The client management API (dealer#62, v1): the DECK servers associated with a client replace its `external-routing` flag, `local` and `external` alike (reverses D79's per-client switch); OAuth2/OIDC for clients that are people, API keys for agents; clients move to the database with this feature, with no interim; `/v1/models` lists only the models a client may use; snake_case (D114) | **operator** | §13.5 |
+| D117 | 2026-11-24 / 18 | The demo runs on a real local DECK server: oMLX on the Mac serving `Qwen3.8-27B-graft` (Qwen3.8-27B with multi-token prediction, 4-bit), budget 1, in place of the stub. The Nebius DECK serves `Qwen/Qwen3.8-27B` with thinking on, budget 1. `vip` asks for the local model by name, so DEALER evicts `agent-a`, which overflows to Nebius. Amends D95's story (the stub's `large`) | **operator**; runtime configuration, made real in code by D119 | §13.5 |
+| D118 | 2026-11-25 / 19 | `GET /leases?profileId=` is a filter, not a reference: a profile the server doesn't serve matches no leases, so the answer is `200 []`. `POST /leases` keeps `404` for an unknown profile, because there the profile is the resource acted on | **operator** (approved and merged dealer#91, 2026-11-25; proposed in it, as dealer#81 allowed `200 []` or `400`) | §13.6 |
+| D119 | 2026-11-25 / 19 | The external DECK implementation serves any OpenAI-compatible provider: Nebius Token Factory by default, or a server on the operator's own hardware, such as oMLX. Its config is `deck.upstream` (`provider`, `implementation`, `base-url`, `id-prefix`, models); profile ids are `<provider>/<model>`; the `Implementation` enum gains `local`. Amends D92 (Nebius only) and D105 (the local server is a stub in v0.5) | **operator** (the generalisation, the class rename and `deck.upstream` over `deck.nebius`) | §13.6 |
+| D120 | 2026-11-25 / 19 | DECK's code is named after the domain term "DECK server": `DeckServer`, `AbstractDeckServer` (the shared lease store and lease operations), `StubServer`, `OpenAiCompatibleServer`. "Backend" said nothing in a module that is all backend | **operator** | §13.6 |
+| D121 | 2026-11-25 / 19 | One Gradle module per DECK server: `deck`, a library in `ai.strgm.deck` with what every DECK server shares (the web layer, `DeckServer`, `AbstractDeckServer`, the lease store, errors); `deck-openai` and `deck-stub`, one Spring Boot app each (`deck-openai.jar` :8082, `deck-stub.jar` :8081). No Spring profile picks the server. Supersedes D93's one app with two modes | **operator** (the names `deck-openai` and `deck-stub` over `deck-openapi` and `deck-test`; `deck` over `deck-api`, because the module holds more than the API) | §13.6 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1613,6 +1629,111 @@ the deadline. A cut plan is the next step.
 - D97 and D100's streaming exception (explained to the operator, awaiting a decision);
 - the cut plan.
 
+## 13.4 The v0.5 build (seventeenth round, 2026-11-24)
+
+**Operator decisions:** D106 (instance budgets on external DECK servers), D107 (Spring Boot 4.1.1 and
+Vaadin 25.2.8), D108 (the repo is `StrGm-AI-Ltd/dealer-deck`), D109 (build order and cuts).
+
+**Built and pushed to `main`** (commits `4f19e1e` → `8ced709`, 17:37 GMT; `./gradlew build` passes):
+- `api`: `dealer.yaml`, `deck.yaml` and the shared `common.yaml` (OpenAI chat schemas) in
+  `api/src/main/resources/static/openapi/`, so the `api` jar also serves them to Swagger UI at
+  `/openapi/*.yaml`. OpenAPI Generator 7.27.0 generates the Spring server interfaces and models, plus
+  Spring HTTP-interface clients.
+- `deck`: one app with two implementations chosen by Spring profile. `stub`: three profiles over two
+  simulated workers, with load times and decode speeds scaled by a time factor. `external`: Nebius
+  Token Factory, forwarding `X-Provider-Authorization`, recording usage per lease, with per-model
+  `max-leases`. Both have DECK key auth, a metrics state endpoint and Swagger UI.
+- `dealer`: client keys and priorities, sticky sessions, a queue that places every placeable request,
+  eviction between requests with reservations (including profiles in each other's `limitations`), the
+  minimum lease time and idle expiry, `auto-32k/65k/128k` (local first, smallest window first; external
+  only for clients that allow it), a streaming proxy with usage and cost, `/v1/models` and a metrics API.
+- `dealer-ui`: a Vaadin view of sessions, queue, evictions, DECK profiles and workers, and clients,
+  refreshed every second.
+- `scripts/scenario.sh` and `demo.sh`; the README with the Nebius section.
+
+**Checked on the running services (2026-11-24):** auth on both APIs; the egress rule (`404` for a
+local-only client asking for a `nebius/…` model); the stub's conflict with blockers; the budget's `409`;
+and the full eviction scenario: A and B on the small profiles; vip evicts both ("priority 80 > 50 needs
+large"); A is re-placed on Nebius; B waits, then resumes after vip's lease idles out. The UI shows each
+step. **Not yet checked: a real Nebius completion**, which needs the operator's new key (dealer#56).
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- the clients use the Spring generator's `spring-http-interface` library, not the `java` generator's
+  `restclient` (fewer runtime dependencies on Spring Boot 4 and Jackson 3);
+- `scripts/scenario.sh` is a bash + curl script, not the Java runner that dealer#9 describes;
+- the UI refreshes through a browser-side timer calling a `@ClientCallable` method. Vaadin's poll
+  interval and `@Push` didn't deliver updates in this setup; the cause wasn't investigated;
+- both HTTP clients use `SimpleClientHttpRequestFactory` with timeouts. The JDK HTTP client hung in the
+  UI on a request that curl answered in milliseconds; the cause wasn't investigated;
+- the demo runs the stub with time factor 0.5, M = 15 s and N = 10 s.
+
+## 13.5 DECK model profiles, the DEALER API's style, and v0.5.0 and v0.5.1 (eighteenth round, 2026-11-24)
+
+**Operator decisions:** D110 and D111 (DECK model profiles and the lease list), D112 (quantization), D113
+(the DECK API keeps its own style), D114 and D115 (the DEALER API's naming and times), D116 (the client
+management API, dealer#62), D117 (the demo on a real local DECK server).
+
+**Released:** `v0.5.0` tags the round-17 build on `main` (`8ced709`). `v0.5.1` (`3ee879c`, 19:26 GMT):
+Nebius Token Factory attaches `usage` to every streamed chunk, and DEALER dropped every chunk carrying it
+when the client hadn't asked for usage, so no text reached the agent. DEALER now drops only a usage-only
+chunk (no `choices`). The external DECK's default model becomes `Qwen/Qwen3-30B-A3B-Instruct-2507` (262k
+window, $0.10 / $0.10 / $0.30 per million input / cached / output tokens, `fp8`), because
+`meta-llama/Llama-3.3-70B-Instruct` wasn't available. The first real Nebius completion (open in §13.4)
+was checked on this release.
+
+**Built and pushed, not merged:** branch `deck-model-profiles` (`b46ac53`, 20:04 GMT) implements D110–D112
+in `deck.yaml`, the stub and the external server, and D114–D115 in `dealer.yaml`, DEALER and the UI. The
+API documents' examples were replaced with live responses, and named examples moved to
+`components/examples`. The `api` build cleans its generated output, so a renamed schema leaves no stale
+class behind. dealer#94 takes it to `main`, with dealer#91 and #92 merged into it (§13.6); open at
+2026-11-25 23:10 GMT.
+
+**API review:** an independent API review, from the perspective of an expert API developer, assessed both APIs for completeness,
+correctness and clarity. Its 28 findings are dealer#63–#90 (7 `priority: must`, 21 `priority: should`),
+all in the v1 milestone. The v0.5 milestone was brought up to date: 15 closed, 16 open (true at
+2026-11-25; `gh api repos/StrGm-AI-Ltd/dealer-deck/milestones`).
+
+**The demo stack (D117), runtime configuration only:** the local DECK server was the external
+implementation pointed at oMLX (`127.0.0.1:9191`) by environment overrides, reporting `local` through an
+uncommitted change that D119 later made real. oMLX reads its models from an external SSD. Pi (0.85.1) uses DEALER as its default provider with `auto-65k` and sends
+its session id as `x-session-id`. Checked then (from the session record, not re-run): a plain Pi prompt
+ran on local oMLX (131 s, 12,913 prompt tokens), and a Pi tool call ran on Nebius (2.6 s, $0.0073).
+
+## 13.6 DECK servers as modules (nineteenth round, 2026-11-25)
+
+**Operator decisions:** D118 (`GET /leases` filter semantics, approved by merging dealer#91), D119 (any
+OpenAI-compatible provider, `local` included), D120 (the "DECK server" names), D121 (one module per DECK
+server).
+
+**Built and pushed** (true at 2026-11-25 23:00 GMT, re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck`):
+- dealer#91 (`81-leases-unknown-profile` → `deck-model-profiles`, commit `23b84d5`): D118. Merged by the
+  operator at 22:49 GMT (merge commit `4d8e250`); dealer#81 closed by hand, pointing at it. The branch is
+  deleted.
+- dealer#92 (`openai-compatible-backend`, retargeted to `deck-model-profiles` after #91's merge; merged by the
+  operator at 22:55 GMT, merge commit `80c5274`): `218d66b` implements D119 and
+  D120 and adds `AbstractDeckServer`; `4ec377d` implements D121. `scenario.sh` gains `VIP_MODEL` (default
+  `large`, so `demo.sh` is unchanged).
+- `deck-model-profiles` (round 18's DECK model-profiles redesign, `b46ac53`, §13.5) now holds both PRs.
+  dealer#94 takes it to `main`, awaiting the operator's review.
+
+**Checked on the running services (2026-11-25):** from `deck-stub.jar` and `deck-openai.jar`, the full
+lease lifecycle and its errors on the stub; the Nebius preset with its budget and error paths (base URL
+pointed at a closed port); a real completion through a local oMLX server (`implementation: local`,
+`omlx/Qwen3.8-27B-graft`); a bad `implementation` value stops startup. The demo stack then ran from
+`c2f9438`, the version of `4ec377d` before the module was renamed back to `deck` (same code): DEALER placed a local-only `auto-32k`
+session on oMLX and an `auto-128k` session on Nebius `Qwen/Qwen3.8-27B` (`fp4`, 1M window).
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- the servers live in their own packages (`ai.strgm.deck.openai`, `ai.strgm.deck.stub`), so the shared
+  types they use (`AbstractDeckServer`, `LeaseRecord`, `Json`) became public;
+- the config is split by owner, keeping every property and environment-variable name: `DeckProperties`
+  (`deck.server-name`, `deck.api-key`), `StubProperties` (`deck.time-factor`), `UpstreamProperties`
+  (`deck.upstream`);
+- the shared Spring settings live in the library's `deck-defaults.yml`, which each app imports with
+  `spring.config.import`;
+- provider errors name the provider ("Provider nebius error 429"). The 504 for an unreachable provider
+  ends in "unreachable: null", which predates the change (dealer#93).
+
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
 Decided (D71). It applies to the hackathon pitch, the repo descriptions and the READMEs:
@@ -1788,6 +1909,10 @@ sub-issue); dealer#38 rewritten spec first; dealer#4, #5, #8, #9 and #28 updated
 **Round 16 (2026-11-24): one monorepo** (§13.3, D101–D105): DECK merged into `StrGm-AI-Ltd/dealer` (deck#N →
 dealer#N+36); a separate Vaadin UI and metrics APIs; DECK key auth with forwarded provider credentials.
 The musts are now **8.15 h** (23 issues), and working code is due 2026-11-24 at about 19:50 GMT.
+
+**Round 17 (2026-11-24): v0.5 built** (§13.4, D106–D109): everything in the build order is pushed to
+`StrGm-AI-Ltd/dealer-deck` and checked on the running services, except a real Nebius completion (needs the
+new key, dealer#56).
 
 **v0.5 critical path** (revised in rounds 14 and 15; it assumes the dealer#28 pre-work is done):
 the two OpenAPI documents (dealer#35, dealer#38) → the monorepo skeleton (dealer#1) with code generation and Swagger UI → stub
