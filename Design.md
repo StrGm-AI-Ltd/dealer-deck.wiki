@@ -1012,7 +1012,7 @@ Chosen: **(B)** (D88).
 | 18 | Does the eviction budget give way to priority ≥ 90? | **Decided 2026-11-24 (D88):** yes. Priority ≥ 90 overrides the eviction budget (option B, §5.5) |
 | 19 | API dialect for cloud vendors | **Decided 2026-11-24:** OpenAI-compatible between DEALER and the external server (D86), with native adapters inside the external server where needed, Anthropic first (D89). v1 can start OpenAI-compatible only |
 | 20 | v0.5 tech stack | **Decided 2026-11-24 (D90): Java 21 / Spring Boot 3** |
-| 21 | Hackathon requirement: Nebius Token Factory | **Decided 2026-11-24 (D91):** Nebius Token Factory is a provider behind the external DECK server, real in v0.5. **The implementation (D92–D98) is proposed:** applied to the backlog, awaiting the operator's confirmation (§13.1) |
+| 21 | Hackathon requirement: Nebius Token Factory | **Decided 2026-11-24 (D91):** Nebius Token Factory is a provider behind the external DECK server, real in v0.5. **The implementation (D92–D98, §13.1):** the operator confirmed D92, D94–D96 and D98 in round 16; D93 was reframed as D105, which D121 supersedes; D97 is still a proposal |
 
 **LATER:** the software-factory idea, which will become a second client. **Naming:** decided, DEALER + DECK (D65).
 
@@ -1456,7 +1456,8 @@ stub. *Why:* a hackathon requirement.
   notices exist for November and December 2026, so the demo models must be checked against them.
 - A working API key is needed before the hackathon (dealer#56).
 
-**Proposals applied to the v0.5 backlog** (D92–D98, awaiting the operator's confirmation):
+**Proposals applied to the v0.5 backlog** (D92–D98; the operator confirmed D92, D94–D96 and D98 in round 16, D93
+was reframed as D105, and D97 is still a proposal):
 1. **The external DECK server in v0.5 (D92):**
    - Nebius only.
    - **Catalogue:** a config allowlist of 1–2 Nebius models, with IDs prefixed `nebius/` and the
