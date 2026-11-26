@@ -2,9 +2,9 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-11-25.**
+> **Public edition of the design document, exported from the author's notes on 2026-11-26.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
->   then is in §13.5 and §13.6. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
+>   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
 >   research notes. The figures quoted here are copied from them.
 > - "The operator" means the project's author. Decisions are recorded per round, with their reasoning, in
@@ -1255,6 +1255,9 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D119 | 2026-11-25 / 19 | The external DECK implementation serves any OpenAI-compatible provider: Nebius Token Factory by default, or a server on the operator's own hardware, such as oMLX. Its config is `deck.upstream` (`provider`, `implementation`, `base-url`, `id-prefix`, models); profile ids are `<provider>/<model>`; the `Implementation` enum gains `local`. Amends D92 (Nebius only) and D105 (the local server is a stub in v0.5) | **operator** (the generalisation, the class rename and `deck.upstream` over `deck.nebius`) | §13.6 |
 | D120 | 2026-11-25 / 19 | DECK's code is named after the domain term "DECK server": `DeckServer`, `AbstractDeckServer` (the shared lease store and lease operations), `StubServer`, `OpenAiCompatibleServer`. "Backend" said nothing in a module that is all backend | **operator** | §13.6 |
 | D121 | 2026-11-25 / 19 | One Gradle module per DECK server: `deck`, a library in `ai.strgm.deck` with what every DECK server shares (the web layer, `DeckServer`, `AbstractDeckServer`, the lease store, errors); `deck-openai` and `deck-stub`, one Spring Boot app each (`deck-openai.jar` :8082, `deck-stub.jar` :8081). No Spring profile picks the server. Supersedes D93's one app with two modes | **operator** (the names `deck-openai` and `deck-stub` over `deck-openapi` and `deck-test`; `deck` over `deck-api`, because the module holds more than the API) | §13.6 |
+| D122 | 2026-11-25 / 20 | `GET /leases` returns `{"leases": [...]}`, an object rather than a bare array, so fields such as paging can be added later. It takes a `sessionRef` filter as well as `profileId`; both are predicates (D118), so a session without an active lease gives an empty list, and with both filters a lease must match both | **operator** (approved and merged dealer#95, fixing dealer#82) | §13.7 |
+| D123 | 2026-11-26 / 20 | Every DEALER and DECK error has the documented error body, including the ones the framework raises (an unreadable body, a type mismatch, a missing parameter or header, an unknown path, a wrong method), plus a catch-all `500` that logs the cause and leaks no details. `param` names the faulty field or header. The generated servers enforce what the documents declare (`required`, `minimum`, `maximum`): `POST /leases {}` is a `400` naming the missing field. An `X-Request-Priority` outside 1–100 is a `400` instead of being clamped | **operator** (approved and merged dealer#96, fixing dealer#70) | §13.7 |
+| D124 | 2026-11-26 / 20 | The code declares nullability with JSpecify: packages are `@NullMarked`, and what may be null is `@Nullable`. NullAway (Error Prone, JSpecify mode) checks it at compile time in `deck`, `deck-openai`, `deck-stub` and `dealer`. OpenAPI Generator's `useJspecify` makes the generated code use JSpecify instead of the deprecated `org.springframework.lang.Nullable`. `Optional` is only for return values | **operator** (asked for it, and approved and merged dealer#98, fixing dealer#97) | §13.7 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1734,6 +1737,41 @@ session on oMLX and an `auto-128k` session on Nebius `Qwen/Qwen3.8-27B` (`fp4`, 
   `spring.config.import`;
 - provider errors name the provider ("Provider nebius error 429"). The 504 for an unreachable provider
   ends in "unreachable: null", which predates the change (dealer#93).
+
+## 13.7 API review fixes and null safety (twentieth round, 2026-11-25/26)
+
+**Operator decisions:** D122 (`GET /leases` as an object, with a `sessionRef` filter), D123 (one documented
+error body for every error, and validation from the documents), D124 (JSpecify, checked by NullAway).
+
+**Merged to `main`** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck --state merged`):
+- dealer#95 (`e6a9d77`, merged 2026-11-25 23:43 GMT as `f4a3a09`): D122, closing dealer#82.
+- dealer#96 (`9a7d05f`, merged 2026-11-26 00:28 GMT as `a0daae6`): D123, closing dealer#70.
+- dealer#98 (`bb0d2f5`): D124. It merged into #96's branch (`8224640`) and reached `main` with #96, so
+  dealer#97 was closed by hand.
+- The API review's must-fix list is down to six: dealer#63, #64, #65, #66, #69 and #71 stay open, with #70
+  fixed; of the should-fix list, #81 and #82 are fixed.
+
+**Checked on the running services (2026-11-25/26):**
+- **D122:** both DECK servers return the object, and `sessionRef` filters, encoded or not, alone or with `profileId`.
+- **D123:** a stub DECK and a test DEALER, before and after the change: invalid JSON was a `500` and is now a
+  `400`; `POST /leases {}` was a `404` "Unknown profile: null" and is now a `400`; `POST /leases` without
+  `sessionRef` was accepted (`201`) and is now a `400`; Spring's default body is gone from every error case;
+  valid requests are unchanged.
+- **D124:** NullAway is registered in the four modules, and a deliberate null dereference fails the build in
+  each. The build's 100 deprecation warnings are gone. Placement, lease reuse and eviction for a
+  higher-priority client work as before.
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- both services' `Errors` extend Spring's `ResponseEntityExceptionHandler`; the hand-written chat endpoints
+  catch invalid JSON where they parse it, so a serialization bug elsewhere still shows as a `500`;
+- validation is on for the generated server interfaces only: the clients are built by
+  `HttpServiceProxyFactory`, where the annotations would only suggest a check that never runs (an inference
+  from how the clients are built, not tested);
+  `performBeanValidation` stays off, because it would tie the models to Hibernate Validator;
+- NullAway's first run found 26 problems. Three were real null hazards: an unchecked `getCause()`,
+  response bodies assumed present, and a session's lease and profile assumed set together;
+- the tool versions: the Error Prone Gradle plugin 5.2.0, Error Prone 2.52.0 and NullAway 0.14.3, each at
+  least two weeks old; `dealer-ui` isn't checked by NullAway yet.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 

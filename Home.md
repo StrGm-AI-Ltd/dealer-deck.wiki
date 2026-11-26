@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D121, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D124, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -38,7 +38,8 @@ DECK's former repo is archived, and its issues moved here.
 ## Status
 **v0.5** was built at a hackathon and released as `v0.5.0` and `v0.5.1` (Design §13.0–§13.4). Since then,
 `main` has DECK model profiles, a snake_case DEALER API, and one module per DECK server, with an
-OpenAI-compatible server that can also front a local oMLX server (Design §13.5–§13.6).
+OpenAI-compatible server that can also front a local oMLX server. Every error has the documented error
+body, and the code's nullability is declared with JSpecify and checked by NullAway (Design §13.5–§13.7).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
