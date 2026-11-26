@@ -1264,6 +1264,11 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D128 | 2026-11-26 / 21 | Money is an amount with its currency, never a bare `double`: a money object (a decimal `amount` and an ISO 4217 `currency`) in both APIs, replacing `Prices`' bare numbers, `spendUsd` and `cost_usd`, and a money type in the code. An API-first change (dealer#104) | **operator** (the principle, raised in the review of dealer#102); the money type and the JSON form are proposals | §13.8 |
 | D129 | 2026-11-26 / 21 | The code has no single-letter identifiers and no magic numbers: every name says what it holds, and every number with a meaning is a named constant with its unit, or the platform's own name (`HttpStatus`, `Duration`) | **operator** (the review of dealer#102; applied throughout in dealer#106) | §13.8 |
 | D130 | 2026-11-26 / 21 | Where no natural key identifies a request, a creating endpoint accepts an `Idempotency-Key` header and replays the original response: first, creating a client and rotating a key in the client API (dealer#62), where the one-time API key rules out a natural key | **proposal**, added to dealer#62's scope with the operator's agreement | §13.8 |
+| D131 | 2026-11-26 / 22 | A DEALER session holds one lease and queues one lease request at a time. A request that finds one queued waits for it, then reuses the new lease if its model matches. A model switch, or a request that arrives while the session's lease is being evicted, waits until the session's requests in flight end, and the old lease goes before the new one is acquired. Chosen over tracking several leases per session, and over releasing the old lease at once, which would free capacity a request is still streaming on (dealer#64) | **operator** (chose option 1 of three; dealer#107, in review, which also fixes dealer#101) | §13.9 |
+| D132 | 2026-11-26 / 22 | States and fixed sets of values are enums, defined in the API documents and used through the generated code: a session's lease state (`SessionLeaseState`; `released (idle)` becomes `released_idle`), a stub worker's state (`WorkerState`), and a DECK server's type in DEALER's configuration (`ServerType`) | **operator** (the review of dealer#107) | §13.9 |
+| D133 | 2026-11-26 / 22 | A session's state is encapsulated: `Session` is a class with private fields, which the scheduler changes only through methods that keep its invariants, and its immutable parts are records (`HeldLease`, `LeaseRequest`, `Placement`). The operator first asked for a record; a record's fields are final, so every change would rebuild and replace the session, and every holder of the old one would see stale state | **operator** (the review of dealer#107; agreed to the class over the record) | §13.9 |
+| D134 | 2026-11-26 / 22 | Identifiers and names are microtypes: `LeaseId`, `ProfileId`, `SessionRef`, `SessionId`, `ModelName`, `ClientName` and `ServerName`, records implementing `MicroType<T>` in a `types` module. API first: the documents declare them as named string schemas, and OpenAPI Generator's `schemaMappings` makes the generated code use the records, so the JSON doesn't change. Error Prone's `EqualsIncompatibleType` and `CollectionIncompatibleType` fail the build on a comparison of one with a plain string | **operator** (the review of dealer#107: microtypes, API first, in the same PR) | §13.9 |
+| D135 | 2026-11-26 / 22 | One private lock in `AbstractDeckServer` guards DECK's lease store, every lease's state and usage, and a server's own capacity state, replacing three monitors; `LeaseRecord`'s state and usage change only through it | **operator** (asked for the follow-ups proposed in dealer#107's review; dealer#108, in review) | §13.9 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1829,6 +1834,73 @@ and #70 fixed. Today's new must-fix issues are separate: dealer#100, #101, #103 
 - `DeckServer.acquire` returns an `Acquisition` (the lease, and whether it was created). It's `final
   synchronized` in `AbstractDeckServer`, and the servers implement `grant()`.
 - An `auto-<N>k` model outside the tiers still needs N thousand tokens (`TOKENS_PER_K`).
+
+## 13.9 One lease per session, and the review of dealer#107 (twenty-second round, 2026-11-26)
+
+**Operator decisions:** D131 (one lease and one queued lease request per session), D132 (states as enums in the
+APIs), D133 (an encapsulated session), D134 (microtypes, API first) and D135 (one lock for DECK's lease store).
+
+**In review, not merged** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck`):
+- dealer#107 fixes dealer#64 (D131) and dealer#101, and carries the review's fixes: `c0461ae` (#101), `78b21c2`
+  (#64), `f9358c4` (`Waiter` becomes `LeaseRequest`), `0905ff5` (D132), `5d5f11b` (D133), `0837c81` (D134) and
+  `fd957ac` (a comment on why `place()` waits outside the lock).
+- dealer#108, stacked on #107: D135 (`addc5db`), a rename sweep of the remaining abbreviations (`11655a7`), and
+  schema-mismatch errors that name the field in `param` (`1523dc3`). It retargets to `main` once #107 merges.
+
+**dealer#64, reproduced live on `main`:** a session remembered one lease, but asked DECK for a second one in two
+cases: a model switch while a request was streaming, and two concurrent first requests for different models. The
+second placement overwrote the session's lease id, so the first lease was lost to DEALER. Idle release frees only
+the session's lease, and eviction gives up on a blocker with no holder, so the orphan held its worker until DECK
+restarted. In the first case, it also made another session's `small-a` request wait 120 s with no answer. D125's
+natural key covered only the same-profile case.
+
+**The options for #64:** one lease per session, with a model switch waiting for the requests in flight (D131);
+several leases per session, each with its own in-flight count; or releasing the old lease at once, as the issue's
+scope said. The operator chose the first.
+
+**Why dealer#101 is in the same PR:** with D131, a model switch waits for the session's requests in flight to end,
+so #101's leaked in-flight count would have made that wait last forever. The fix undoes a request's in-flight
+count when its lease isn't ready within 90 s, keeping the lease for a retry, and a request that reuses a lease
+now waits for it to be ready too.
+
+**Checked on the running services (2026-11-26),** with a stub DECK, a Nebius-preset DECK and a test DEALER on test
+ports:
+- **#64:** in five cases (the two that orphaned a lease, eight concurrent requests for one model, a switch back and
+  forth, and a request during an eviction), a sampler polling DECK every 0.2 s saw at most one active lease per
+  session, and none was left after the idle release.
+- **#101:** after a readiness timeout, `in_flight` is 0 and the lease is idle-released 12 s later (it stayed at 1
+  forever on `main`); a retry right after the `503` waits for the lease and is served on it.
+- **The review's fixes and dealer#108:** #65's idempotency and its 20-way race (one lease granted per case, on both
+  servers, under D135's single lock), #70's 19 error cases, #82's 11 filter cases, the eviction scenario, the
+  stub's loading path, and the OpenAI-compatible server's usage and spend against a fake upstream ($0.00025, as
+  its prices give).
+- **Each commit compiles on its own,** and a deliberate violation of each Error Prone check fails the build.
+
+**Status of the API review's must-fix list:** once dealer#107 merges, #64 is fixed, and the list is down to four:
+dealer#63, #66, #69 and #71. Of the new must-fix issues, #101 is fixed too, and #100, #103 and #105 remain.
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- Requests waiting behind a session's lease request block on its `CompletableFuture`, outside the scheduler's
+  lock: DEALER runs virtual threads on Java 21, where waiting on a monitor pins the carrier thread (JEP 444).
+- Dispatch releases a switching session's old lease in a pass before placing anything, so every waiter in that
+  pass sees the freed capacity.
+- A session's `model` is set when its lease is placed, so it's always the model of the session's lease.
+- A queued request that's cancelled wakes the requests behind it, and a placement made just before the cancel is
+  undone.
+- The priority range is one constant, Apache Commons Lang's `Range.of(1, 100)`, and DEALER now refuses to start
+  with a configured client priority outside it.
+- Bare money values carry `TODO(#104)`.
+- A non-string `profileId` in `POST /leases` is now a `400` rather than being coerced to a string; dealer#108
+  names the field in `param`, from Jackson's path.
+- `AbstractDeckServer.acquire` (round 21) is still `final`, but now holds D135's lock instead of being
+  `synchronized`.
+- DEALER's `LeaseRequest` and DECK's `LeaseRequest` schema (the `POST /leases` body) share a name for the same
+  idea one layer apart: the queued request becomes that body when dispatch asks DECK for the lease.
+
+**Open points from the review** (proposals): DEALER's dispatch still calls DECK over HTTP under its lock, which
+pins a virtual thread for up to the 10 s read timeout (a `ReentrantLock`, or the calls moved out of the lock);
+`Worker.loadedProfile` mixes a state into a profile id (`loading <profile>`); API keys could be a microtype that
+redacts itself in `toString()`; and the type names `ClientDef` and `ServerDef` keep their abbreviation.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
