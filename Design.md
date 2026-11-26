@@ -654,7 +654,7 @@ token turns into money:
   [`StrGm-AI-Ltd/dealer`](https://github.com/StrGm-AI-Ltd/dealer) and
   [`StrGm-AI-Ltd/deck`](https://github.com/StrGm-AI-Ltd/deck).
   - Both are Apache-2.0, like ACE, and were created 2026-11-24. They make DEALER + DECK StrGm AI Ltd's
-    second product, as the operator planned.
+    second product.
   - The repo descriptions already use the "agent fleets" framing (§14).
 - **ACE benchmarks DEALER's `auto` mode** against the best single setup. The target is one headline
   number of the form "the same functional score at X% lower cost". The design and timeline are adjusted
