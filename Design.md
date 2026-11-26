@@ -1258,6 +1258,12 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D122 | 2026-11-25 / 20 | `GET /leases` returns `{"leases": [...]}`, an object rather than a bare array, so fields such as paging can be added later. It takes a `sessionRef` filter as well as `profileId`; both are predicates (D118), so a session without an active lease gives an empty list, and with both filters a lease must match both | **operator** (approved and merged dealer#95, fixing dealer#82) | §13.7 |
 | D123 | 2026-11-26 / 20 | Every DEALER and DECK error has the documented error body, including the ones the framework raises (an unreadable body, a type mismatch, a missing parameter or header, an unknown path, a wrong method), plus a catch-all `500` that logs the cause and leaks no details. `param` names the faulty field or header. The generated servers enforce what the documents declare (`required`, `minimum`, `maximum`): `POST /leases {}` is a `400` naming the missing field. An `X-Request-Priority` outside 1–100 is a `400` instead of being clamped | **operator** (approved and merged dealer#96, fixing dealer#70) | §13.7 |
 | D124 | 2026-11-26 / 20 | The code declares nullability with JSpecify: packages are `@NullMarked`, and what may be null is `@Nullable`. NullAway (Error Prone, JSpecify mode) checks it at compile time in `deck`, `deck-openai`, `deck-stub` and `dealer`. OpenAPI Generator's `useJspecify` makes the generated code use JSpecify instead of the deprecated `org.springframework.lang.Nullable`. `Optional` is only for return values | **operator** (asked for it, and approved and merged dealer#98, fixing dealer#97) | §13.7 |
+| D125 | 2026-11-26 / 21 | `POST /leases` is idempotent by a natural key, `(sessionRef, profileId)`: a session that already holds an active lease on the profile gets that lease back with `200`, instead of a second one; a new lease is `201` with `Location: /leases/{leaseId}`. The check and the grant run under one lock in `AbstractDeckServer.acquire` | **operator** (chose the natural key over an `Idempotency-Key` header; approved and merged dealer#102, fixing dealer#65) | §13.8 |
+| D126 | 2026-11-26 / 21 | A subagent's session is, to DECK, an ordinary session, perhaps with a lower priority that DEALER sets. On DEALER's side it's linked to its parent session, and ends when the parent ends. The link header, the default priority, how a session ends, and whether a child takes its own lease or rides on its parent's are open (dealer#100) | **operator** (the design); the details are proposals in dealer#100 | §13.8 |
+| D127 | 2026-11-26 / 21 | DECK persists its leases: keeping them in memory only isn't production-ready, because a DECK restart loses every lease while DEALER's sessions still hold their ids. The store is open (proposed: an embedded SQLite database per DECK server, or PostgreSQL shared with DEALER's database) (dealer#103) | **operator** (persistence); the store is a proposal | §13.8 |
+| D128 | 2026-11-26 / 21 | Money is an amount with its currency, never a bare `double`: a money object (a decimal `amount` and an ISO 4217 `currency`) in both APIs, replacing `Prices`' bare numbers, `spendUsd` and `cost_usd`, and a money type in the code. An API-first change (dealer#104) | **operator** (the principle, raised in the review of dealer#102); the money type and the JSON form are proposals | §13.8 |
+| D129 | 2026-11-26 / 21 | The code has no single-letter identifiers and no magic numbers: every name says what it holds, and every number with a meaning is a named constant with its unit, or the platform's own name (`HttpStatus`, `Duration`) | **operator** (the review of dealer#102; applied throughout in dealer#106) | §13.8 |
+| D130 | 2026-11-26 / 21 | Where no natural key identifies a request, a creating endpoint accepts an `Idempotency-Key` header and replays the original response: first, creating a client and rotating a key in the client API (dealer#62), where the one-time API key rules out a natural key | **proposal**, added to dealer#62's scope with the operator's agreement | §13.8 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1772,6 +1778,57 @@ error body for every error, and validation from the documents), D124 (JSpecify, 
   response bodies assumed present, and a session's lease and profile assumed set together;
 - the tool versions: the Error Prone Gradle plugin 5.2.0, Error Prone 2.52.0 and NullAway 0.14.3, each at
   least two weeks old; `dealer-ui` isn't checked by NullAway yet.
+
+## 13.8 Lease idempotency, the API audit, and code conventions (twenty-first round, 2026-11-26)
+
+**Operator decisions:** D125 (the natural key for lease acquisition), D126 (subagent sessions, with the details
+open), D127 (persisted leases), D128 (money with its currency), D129 (names and constants). **Proposal:** D130
+(`Idempotency-Key` for creating clients).
+
+**Merged to `main`** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck --state merged`):
+- dealer#102 (`19ebd47`, `dc80955`): D125, closing dealer#65. The review asked for meaningful names, a money
+  type and a named constant, and to double-check the locking; the replies are in the PR.
+- dealer#106 (`823ea97`): D129 throughout, with 157 single-letter names and dozens of unexplained numbers
+  fixed, and one `AutoTier` list for the `auto-*` tiers. Merged 2026-11-26 02:08 GMT (`a1e4ec2`); it carried
+  #102's commits, so GitHub marked #102 merged too.
+
+**Filed:**
+- dealer#99: DEALER never forgets a session.
+- dealer#100 (must): subagent sessions (D126).
+- dealer#101 (must, reproduced live): a lease that isn't ready within 90 s leaks its request's in-flight
+  count, so it's never released or evicted.
+- dealer#103 (must): persist DECK's leases (D127).
+- dealer#104: money (D128).
+- dealer#105 (must): DEALER ignores failed release and evict calls, leaving orphaned leases on DECK.
+- A comment on dealer#62 proposes D130.
+
+**The idempotency audit of both APIs.** The OpenAI SDKs that agents use retry twice by default on `408`,
+`409`, `429`, `5xx`, timeouts and connection errors, and send no idempotency key (verified in openai-node
+6.40.0's `client.js`). Results:
+- DECK's lease creation was the gap, now D125.
+- Release and evict are idempotent in effect (dealer#78 documents them), but DEALER treats their failures as
+  success (dealer#105).
+- DEALER's chat endpoint isn't idempotent, and neither is OpenAI's own; the retries that do harm are covered
+  by dealer#63, #66 and #101.
+- Creating a client needs D130.
+
+**Checked on the running services (2026-11-26):**
+- **D125**, on both DECK servers:
+  - an identical retry gets `200` with the same lease;
+  - a new lease gets `201` with `Location`, and that URL answers;
+  - on the Nebius preset, a retry no longer uses up a slot of the instance budget.
+- **20 simultaneous acquisitions per case** gave exactly one new lease each time: 20 identical requests gave
+  one `201` and nineteen `200`s, and 20 sessions competing for one worker or budget slot gave one `201`.
+- **The swept code (D129)** passed every regression check, and `/v1/models` matched `main`'s.
+- **The demo stack** runs `a1e4ec2`.
+
+**Status of the API review's must-fix list:** down to five. dealer#63, #64, #66, #69 and #71 remain, with #65
+and #70 fixed. Today's new must-fix issues are separate: dealer#100, #101, #103 and #105.
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- `DeckServer.acquire` returns an `Acquisition` (the lease, and whether it was created). It's `final
+  synchronized` in `AbstractDeckServer`, and the servers implement `grant()`.
+- An `auto-<N>k` model outside the tiers still needs N thousand tokens (`TOKENS_PER_K`).
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
