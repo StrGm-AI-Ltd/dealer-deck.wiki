@@ -1282,6 +1282,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D146 | 2026-11-27 / 26 | NullAway checks every module but the generated `api`, the UI included; the build excludes only `api`, so a new module is checked automatically | **operator** ("It should cover all") | §13.13 |
 | D147 | 2026-11-27 / 26 | Pull requests merge with a merge commit only, never squashed or rebased, so every commit stays in the history with its own SHA; dealer-deck's and ACE's settings, and ACE's `main-protection` ruleset, allow merge commits only | **operator** | §13.13 |
 | D148 | 2026-11-27 / 27 | A UTC timestamp is an `Instant` and a span of time a `Duration`, never a `long` of epoch milliseconds or seconds; epoch numbers remain only at a boundary (a documented API field, written by a mapper; a protocol's number; a name built from the time). ACE follows in agentic-coding-evaluation#735 | **operator** (the review of dealer#110) | §13.14 |
+| D149 | 2026-11-27 / 28 | A `for` loop whose index isn't used in its logic becomes a stream when it computes a value, or `forEach` when it acts on each element; `filter` and `map` have no side effects. A loop stays when its index takes part in the logic, when its body throws a checked exception, or when it stops at the first success and carries state from one iteration to the next. ACE follows in agentic-coding-evaluation#736 | **operator** (the review of dealer#110) | §13.15 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2187,6 +2188,28 @@ now covers method names and whose object a name holds.
 **Checked (2026-11-27):** the build passes, and the golden capture is unchanged after each commit. The full regression
 suite passes on the second commit. On the first, the suite's #101 retry hung once, because the jars were rebuilt on disk
 while its servers ran; #101 rerun on that commit's own build passes.
+
+## 13.15 Loops (twenty-eighth round, 2026-11-27)
+
+**Operator decision:** D149: a `for` loop whose index isn't used in its logic becomes a stream or `forEach`.
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained two commits.
+- `1d8bc2d`: 14 of the 17 `for` loops became streams or `forEach`. Three stay:
+  - `StubServer.speedAt` reads the neighbouring point;
+  - the stub's token loop uses its index (the first chunk carries the role; the word is picked by position);
+  - `dispatch()`'s candidate loop stops at the first lease it gets and carries the first blocked candidate from one
+    iteration to the next, for an eviction.
+- `587904b`: `TODO(#111)` in both chat controllers.
+
+**Found:** dealer#111 (on the board): neither DEALER nor DECK checks `messages`, which the document declares as a required
+array. The loop change altered one malformed case: a JSON object, which the stub DECK answered with `500` (a
+`NullPointerException`) and now answers with a stream. Checked live on both builds; neither answer is the `400` the
+document calls for.
+
+**ACE follow-up:** agentic-coding-evaluation#736, on both ACE boards: 608 `for` loops, about 500 of them candidates.
+
+**Checked (2026-11-27):** every module builds with NullAway, and the 43 unit tests pass; the golden capture is unchanged;
+the full regression suite passes on `1d8bc2d`; the build passes on `587904b`, which adds two comments.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
