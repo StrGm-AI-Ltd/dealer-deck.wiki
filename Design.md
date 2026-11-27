@@ -1981,7 +1981,7 @@ suite passes after each commit (1230 tests), and `ace-service` starts with the n
 **Operator decisions:** D140 (names that say what they hold), D141 (one shared `Nulls.map` for null-to-null
 conditionals) and D142 (the microtypes stay records, with tests).
 
-**In review** (re-check with `gh pr view 108 -R StrGm-AI-Ltd/dealer-deck`): dealer#108 gained four commits.
+**Merged** (dealer#108, as merge commit `e5c5f5a`, 2026-11-27): dealer#108 gained four commits.
 - `a0fd007`: names that say what kind of object they hold, e.g. `clientConfig`, `modelName`, `serverRef`, `profileRef`,
   `heldLease`, `leaseRecord`, `pendingLeaseRequest`, and `AutoTier.modelName`.
 - `c040e85`: `ai.strgm.util.Nulls.map`, in the `types` module, replacing all 11 null-to-null conditionals.
@@ -2035,7 +2035,7 @@ Unchanged.
 - D141 amended: the shared method is `Nulls.mapNullable`, statically imported (it was `Nulls.map`, called with its
   class).
 
-**In review** (re-check with `gh pr view 108 -R StrGm-AI-Ltd/dealer-deck`): dealer#108 gained four commits.
+**Merged** (dealer#108, as merge commit `e5c5f5a`, 2026-11-27): dealer#108 gained four commits.
 - `518d438`: `Scheduler.candidates()` becomes `candidateProfiles()`. The operator suggested `candidateModels`, then chose
   `candidateProfiles`: the method returns model profiles, and "model" in DEALER means the model a client requests (a
   `ModelName`).
@@ -2070,8 +2070,8 @@ on dealer#108:
   stay shared by every layer, as D132 decided for the enums (the operator's choice, over domain copies). DECK's
   generated client models stay in `DeckRegistry`, which maps them to DEALER's own records.
 
-**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110, stacked on dealer#108, in five
-commits.
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110, first stacked on dealer#108 and
+targeting `main` since dealer#108 merged, in five commits.
 - `936992b`: DEALER's `ChatService` and `ChatStream` take the routing out of `ChatController`. Domain exceptions
   (`ModelNotFoundException`, `LeaseUnavailableException`, `DeckUnreachableException`, `DeckErrorException`) replace
   `ApiException` in the services, and the chat call to DECK moves into `DeckRegistry`.
