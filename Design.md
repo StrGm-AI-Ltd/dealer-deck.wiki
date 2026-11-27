@@ -1278,6 +1278,9 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D142 | 2026-11-27 / 24 | The microtypes stay records: a record's `equals()` already compares the value and accepts only its own type, and `EqualsIncompatibleType` fails the build on a cross-type comparison. Chosen over an abstract base class with an `equals()` overloaded per type, which collections would skip. `MicroTypeEqualityTest` (the `types` module's first tests) pins the behaviour down | **operator** (agreed to the reply to dealer#108's review, and to the tests) | §13.11 |
 | D143 | 2026-11-27 / 25 | A value with bounds is a microtype that checks them when it's created, with public constants for its bounds: `Priority` (1 to 100, `Priority.MIN` and `MAX`; a `Priority` schema in the API documents, mapped to the record) and `SessionId` (not blank, at most 200 characters). No separate range constant, and no bounds check where the value is used: `Priorities.RANGE` and `ChatController`'s checks went | **operator** (the review of dealer#108; chose the name `Priority`) | §13.12 |
 | D144 | 2026-11-27 / 25 | Controllers are presentation: a controller validates the request, builds domain objects, calls a service and maps the result to the API's types. Services hold the business logic, use no HTTP types or generated API models, and throw domain exceptions, which the exception handler maps to statuses. The microtypes and the API's generated enums stay shared by every layer (D132, D134); DECK's profile and state reports become domain records too, mirroring their schemas. In its own PR, dealer#110, stacked on dealer#108; ACE follows in agentic-coding-evaluation#733 | **operator** (the review of dealer#108; chose full layering, its own PR, shared enums, and domain records for DECK's reports) | §13.12 |
+| D145 | 2026-11-27 / 26 | A module's classes are grouped by responsibility into subpackages (`controller`, `service`, `model`, `exception`, `mapper`, `client`, `config`, `security`, `util`, `view`); only the application class stays in the root package, and `model` imports no other layer. Every new package has its own `@NullMarked` `package-info.java`. ACE follows in agentic-coding-evaluation#734 | **operator** (the review of dealer#110) | §13.13 |
+| D146 | 2026-11-27 / 26 | NullAway checks every module but the generated `api`, the UI included; the build excludes only `api`, so a new module is checked automatically | **operator** ("It should cover all") | §13.13 |
+| D147 | 2026-11-27 / 26 | Pull requests merge with a merge commit only, never squashed or rebased, so every commit stays in the history with its own SHA; dealer-deck's and ACE's settings, and ACE's `main-protection` ruleset, allow merge commits only | **operator** | §13.13 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2009,7 +2012,8 @@ accepts any microtype fails 2.
 - agentic-coding-evaluation#732: names that don't say what they hold, of both kinds; 113 declarations of the second
   kind, in 55 files.
 
-**Checked (2026-11-27):** every step compiles with NullAway on every module. The full regression suite passes on the
+**Checked (2026-11-27):** every step compiles with NullAway on every module it checked (corrected in §13.13: not
+`dealer-ui`). The full regression suite passes on the
 second and third steps: #64's cases A to F, #65 and its 20-way race, #70, #82, #101 and the eviction scenario.
 Unchanged.
 
@@ -2095,7 +2099,8 @@ reruns on the same build took the usual order.
 - agentic-coding-evaluation#733: move the business logic out of the controllers into services (`BenchController`:
   2,038 lines, 50 endpoints).
 
-**Checked (2026-11-27):** every commit compiles with NullAway on every module and passes the `types` module's tests, 43
+**Checked (2026-11-27):** every commit compiles with NullAway on every module it checked (corrected in §13.13: not
+`dealer-ui`) and passes the `types` module's tests, 43
 on the last (`PriorityTest`, `SessionIdTest`, and `MicroTypeEqualityTest` with `Priority`). The full regression suite passes on the
 third and fourth steps, unchanged, and so do these checks:
 - `X-Request-Priority` values `0`, `101` and `high` get their `400`s;
@@ -2106,6 +2111,52 @@ third and fourth steps, unchanged, and so do these checks:
 - `Json.text`, `Json.number` and `Json.bool` keep their class, whose name completes theirs. Renaming them to say it
   alone and importing them statically was offered.
 - `SessionId.MAX_LENGTH` is a public constant, like `Priority`'s bounds.
+
+## 13.13 Packages, NullAway on every module, and merge commits (twenty-sixth round, 2026-11-27)
+
+**Operator decisions:**
+- D145: a module's classes are grouped by responsibility into subpackages: `controller`, `service`, `model`,
+  `exception`, `mapper`, `client`, `config`, `security`, `util` and `view`. Only the application class stays in the root
+  package.
+- D146: NullAway checks every module but the generated `api`, the UI included.
+- D147: pull requests merge with a merge commit only, never squashed or rebased, so every commit stays in the history with
+  its own SHA. dealer-deck's and ACE's settings, and ACE's `main-protection` ruleset, now allow merge commits only.
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained five commits.
+- `e696963`: four types that `model` needs leave the client adapter and the scheduler: `DeckServerRef` (which no longer
+  carries DECK's generated clients; `DeckRegistry` keeps them), `ModelProfileRef`, `Placement`, and
+  `LeaseBlockedException` (formerly `DeckRegistry.Blocked`).
+- `df655e9`, `32a4eff` and `4728b53`: DEALER, DECK (`deck`, `deck-stub`, `deck-openai`) and `dealer-ui` grouped into
+  subpackages with `git mv`, so each file's history follows it. `types` already had two packages by responsibility.
+- `fb9bdaf`: NullAway on `dealer-ui`. It found 14 places in `DashboardView`, all reading fields the API declares optional
+  (`server_type`, an eviction's time, DEALER's lists). None is a crash today, because DEALER always sends them.
+
+**Why `dealer-ui` was outside NullAway:** dealer#97 scoped it out ("`dealer-ui` isn't in scope; it can follow"), for no
+technical reason, and nothing followed. The operator asked for every module to be covered. The build now excludes only
+`api`, so a new module is checked without anyone adding it.
+
+**Correction:** §13.11 and §13.12 said every step "compiles with NullAway on every module". That held only for the five
+modules NullAway checked then, not for `dealer-ui`. dealer#108's description is corrected, with a comment saying so.
+
+**Why merge commits only:** the operator asked for every commit to be preserved, so every change stays traceable. A
+squash merge collapses a PR's commits into one, and a rebase merge rewrites their SHAs, which the review replies and this
+note cite. dealer-deck's history was already merge commits (#94 to #107); ACE squashed until now.
+
+**Visibility:** members another package now uses became public. `Session`'s and `LeaseRecord`'s methods keep their
+Javadoc contract: only the scheduler, or `AbstractDeckServer`, calls them, under its lock. The exception fields that
+`Errors` reads got accessors.
+
+**ACE follow-up:** agentic-coding-evaluation#734, packages by responsibility, on both ACE boards.
+
+**Checked (2026-11-27):** each commit builds. A null dereference planted in one class of each of the 28 packages of the
+modules moved fails the build in all 28. The golden capture of 32 responses is unchanged, the live view renders in a
+browser, and the full regression suite passes. In that run, #64's case B, whose two requests start at the same instant,
+took its other order; three reruns took the usual order.
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- `ApiException` and `Errors` sit in `controller`, as presentation; the domain exceptions sit in `exception`.
+- `ChatStream` sits in `service`: it carries behaviour (it relays and accounts usage), unlike `model`'s records.
+- A `model` class imports no other layer, not even for a Javadoc `{@link}` (it uses `{@code}`).
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
