@@ -1273,7 +1273,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D137 | 2026-11-27 / 23 | Code conventions from the review of dealer#107: one stream operation per line, with an 8-space continuation; static imports for methods and constants whose name says what they do without their class (`comparingInt`, `max`, `requireNonNull`, `SERVICE_UNAVAILABLE`), but not for factories, generic names or domain enum constants (`List.of`, `String.format`, `LeaseState.READY`); accessors called where they're needed, not aliased in locals; a `TODO(#issue)` at every place a deferred fix will touch; precise type names (`ModelProfileRef`, `DeckServerRef`, `UpstreamModel`, `ClientConfig`, `DeckServerConfig`). ACE gets the same conventions in its own PR | **operator** (the review of dealer#107; dealer#108) | §13.10 |
 | D138 | 2026-11-27 / 23 | DEALER persists its scheduler state (sessions, lease requests, reservations and evictions), so a restart neither loses its sessions nor orphans their DECK leases. The store, and whether queued lease requests are restored, are open (dealer#109) | **operator** (persistence, from the review of dealer#107); the details are proposals in dealer#109 | §13.10 |
 | D139 | 2026-11-27 / 23 | A client's access extends to model profiles, not only to DECK servers: the client API (dealer#62) can narrow a client to particular profiles on its servers. *Proposed:* a client without a profile list may use every profile of its servers | **operator** (the extension); the default is a proposal | §13.10 |
-| D140 | 2026-11-27 / 24 | Every name says what it holds. A name must not suggest a different kind of object (`clientConfig`, not `client`, for a `ClientConfig`; `modelName`, `serverRef`, `profileRef`, `heldLease`, `pendingLeaseRequest`), and a quantifier, an adjective or a generic word alone isn't a name (`minContextWindow`, not `min`; `promptTokens`, not `prompt`; `releasedLease`, not `released`; the pattern `VIRTUAL_MODEL_NAME`, not `AUTO`). Role names, protocol terms and configuration keys stay. ACE follows in agentic-coding-evaluation#732 | **operator** (the review of dealer#108) | §13.11 |
+| D140 | 2026-11-27 / 24 | Every name says what it holds. A name must not suggest a different kind of object (`clientConfig`, not `client`, for a `ClientConfig`; `modelName`, `serverRef`, `profileRef`, `heldLease`, `pendingLeaseRequest`), and a quantifier, an adjective or a generic word alone isn't a name (`minContextWindow`, not `min`; `promptTokens`, not `prompt`; `releasedLease`, not `released`; the pattern `VIRTUAL_MODEL_NAME`, not `AUTO`). Role names, protocol terms and configuration keys stay. Extended in round 27: a method's name says what it acts on (`openStream`, not `open`; `endRequest`, not `release`), and a name says whose object it holds where several are around (`deckErrorBody`). ACE follows in agentic-coding-evaluation#732 | **operator** (the reviews of dealer#108 and dealer#110) | §13.11, §13.14 |
 | D141 | 2026-11-27 / 24 | "Null stays null, otherwise transform" uses one shared method, `Nulls.mapNullable(value, mapper)` in the `types` module, statically imported, instead of a conditional at each call site; null-to-default conditionals stay. (Round 25 renamed it from `Nulls.map`, called with its class.) ACE follows in agentic-coding-evaluation#731 | **operator** (the review of dealer#108) | §13.11 |
 | D142 | 2026-11-27 / 24 | The microtypes stay records: a record's `equals()` already compares the value and accepts only its own type, and `EqualsIncompatibleType` fails the build on a cross-type comparison. Chosen over an abstract base class with an `equals()` overloaded per type, which collections would skip. `MicroTypeEqualityTest` (the `types` module's first tests) pins the behaviour down | **operator** (agreed to the reply to dealer#108's review, and to the tests) | §13.11 |
 | D143 | 2026-11-27 / 25 | A value with bounds is a microtype that checks them when it's created, with public constants for its bounds: `Priority` (1 to 100, `Priority.MIN` and `MAX`; a `Priority` schema in the API documents, mapped to the record) and `SessionId` (not blank, at most 200 characters). No separate range constant, and no bounds check where the value is used: `Priorities.RANGE` and `ChatController`'s checks went | **operator** (the review of dealer#108; chose the name `Priority`) | §13.12 |
@@ -1281,6 +1281,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D145 | 2026-11-27 / 26 | A module's classes are grouped by responsibility into subpackages (`controller`, `service`, `model`, `exception`, `mapper`, `client`, `config`, `security`, `util`, `view`); only the application class stays in the root package, and `model` imports no other layer. Every new package has its own `@NullMarked` `package-info.java`. ACE follows in agentic-coding-evaluation#734 | **operator** (the review of dealer#110) | §13.13 |
 | D146 | 2026-11-27 / 26 | NullAway checks every module but the generated `api`, the UI included; the build excludes only `api`, so a new module is checked automatically | **operator** ("It should cover all") | §13.13 |
 | D147 | 2026-11-27 / 26 | Pull requests merge with a merge commit only, never squashed or rebased, so every commit stays in the history with its own SHA; dealer-deck's and ACE's settings, and ACE's `main-protection` ruleset, allow merge commits only | **operator** | §13.13 |
+| D148 | 2026-11-27 / 27 | A UTC timestamp is an `Instant` and a span of time a `Duration`, never a `long` of epoch milliseconds or seconds; epoch numbers remain only at a boundary (a documented API field, written by a mapper; a protocol's number; a name built from the time). ACE follows in agentic-coding-evaluation#735 | **operator** (the review of dealer#110) | §13.14 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2157,6 +2158,35 @@ took its other order; three reruns took the usual order.
 - `ApiException` and `Errors` sit in `controller`, as presentation; the domain exceptions sit in `exception`.
 - `ChatStream` sits in `service`: it carries behaviour (it relays and accounts usage), unlike `model`'s records.
 - A `model` class imports no other layer, not even for a Javadoc `{@link}` (it uses `{@code}`).
+
+## 13.14 Method names, whose object, and time (twenty-seventh round, 2026-11-27)
+
+**Operator decisions:**
+- D140 extended: a method's name says what it acts on or returns, whenever a bare verb could be read as acting on its
+  receiver; and a variable's name says whose object it holds, where several of one kind are around.
+- D148: a UTC timestamp is an `Instant` and a span of time a `Duration`, never a `long` of epoch milliseconds; epoch
+  numbers remain only at a boundary (an API field the document defines, a protocol's number, a name).
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained two commits.
+- `3fa5685`, names: 51 method declarations and 28 fields, parameters and locals renamed.
+  - The method names that misled: `scheduler.release(placement, ...)`, which ended a request and kept the lease, is now
+    `endRequest(...)`; `session.evicted()`, `releasedForSwitch()` and `releasedIfIdle(...)`, which read as queries but
+    cleared the session's lease, are now `clearLeaseFor...`; and `record(leaseId)`, which read as a verb, is now
+    `leaseRecord(leaseId)`.
+  - `chatService.open` is now `openStream` (the operator's comment), and the lease operations take the API's names
+    (`acquireLease`, `releaseLease`, `evictLease`).
+  - The variables: `deckErrorBody` (the operator's comment), and `chatRequest`, `deckRequest` and `providerRequest`.
+- `b033784`, time: DEALER's enqueue, ready and last-activity times, and DECK's lease times, are `Instant`s. The spans
+  computed from them (waiting, lease age, idle) are `Duration`s. The mappers convert to the API's `*Ms` and `created`
+  fields, so the JSON is unchanged.
+
+**ACE follow-ups:** agentic-coding-evaluation#735 (`Instant` and `Duration`, on both ACE boards): 30
+`currentTimeMillis()` calls in 10 files. It flags that `Judge` relies on whole milliseconds. agentic-coding-evaluation#732
+now covers method names and whose object a name holds.
+
+**Checked (2026-11-27):** the build passes, and the golden capture is unchanged after each commit. The full regression
+suite passes on the second commit. On the first, the suite's #101 retry hung once, because the jars were rebuilt on disk
+while its servers ran; #101 rerun on that commit's own build passes.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
