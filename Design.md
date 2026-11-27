@@ -1285,6 +1285,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D149 | 2026-11-27 / 28 | A `for` loop whose index isn't used in its logic becomes a stream when it computes a value, or `forEach` when it acts on each element; `filter` and `map` have no side effects. A loop stays when its index takes part in the logic, when its body throws a checked exception, or when it stops at the first success and carries state from one iteration to the next. ACE follows in agentic-coding-evaluation#736 | **operator** (the review of dealer#110) | §13.15 |
 | D150 | 2026-11-27 / 29 | Code imports every class it uses and writes its simple name, never a fully qualified name. When two classes with one simple name meet in one file, the structure changes, not the import: dealer-ui's `Clients` became `DealerClient` and `DeckClients` (OpenAPI Generator 7.27's Spring generator ignores `apiNamePrefix`), and the mappers build the API's error bodies, so `Errors` imports Spring's `ErrorResponse`. ACE follows in agentic-coding-evaluation#737 | **operator** (the review of dealer#110; the two structures chosen when asked) | §13.16 |
 | D151 | 2026-11-27 / 29 | Logic that encodes a decision that may change lives in one place, named for its purpose: `AuthorizationHeaders` (in `types`) alone builds and reads the `Authorization` value (`forApiKey`, `apiKeyIn`, `forProviderCredential`), so another authentication scheme changes one class. ACE follows in agentic-coding-evaluation#738 | **operator** (the review of dealer#110) | §13.16 |
+| D152 | 2026-11-27 / 30 | Every remote API is called through a client class of its own (Fowler's Gateway), never a low-level HTTP client in business logic: DECK provides `deck-client` (`DeckClient`, one per DECK server, used by DEALER and the DEALER UI), and DECK's `ProviderClient` covers the provider. They are built on Spring HTTP Service Clients (`@HttpExchange` over `RestClient`, generated from the OpenAPI documents; a hand-written interface returns a stream as an `InputStream`), hide headers, bodies, statuses and streams, and return a stream as parsed events that keep their raw text. OpenFeign was considered and set aside: its reference calls it feature-complete and points to HTTP Service Clients. ACE follows in agentic-coding-evaluation#739 | **operator** (the review of dealer#110; the module and parsed events chosen when asked) | §13.17 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2248,6 +2249,42 @@ the full regression suite passes on `1d8bc2d`; the build passes on `587904b`, wh
   - the build passes, with 46 unit tests, 3 of them new for `AuthorizationHeaders`;
   - 12 header checks give `401` or `200` as expected;
   - `scenario.sh` runs against a test DEALER.
+
+## 13.17 A client class per remote service (thirtieth round, 2026-11-27)
+
+**Operator decision:** D152: every remote API is called through a client class of its own, built on Spring HTTP Service
+Clients. Asked how, the operator chose a `deck-client` module (over a package inside DEALER), parsed events for the chat
+stream (over the raw `InputStream`), and to cover DECK's `ProviderClient` and dealer-ui's clients too.
+
+**Research** (2026-11-27):
+- Spring's posts of September 2025: "The state of HTTP clients in Spring" (`RestClient` for the blocking stack,
+  `RestTemplate` deprecated) and "HTTP Service Client Enhancements".
+- Spring Cloud OpenFeign 5.1.0's reference: "now considered feature-complete … We suggest migrating over to Spring HTTP
+  Service Clients instead."
+- Spring Framework 7's reference: `RestClientAdapter` supports `InputStream` return values, which spring-web 7.0.9's
+  `DefaultRestClient` hands back unclosed (checked in the jar).
+- Retrofit was set aside: a second HTTP stack outside Spring. Fowler's Gateway names the structure.
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained three commits.
+- `4155a28`: the `deck-client` module, with `DeckClient` (one per DECK server, with its own `RestClient`s and timeouts),
+  `DeckChatStream` and `DeckChatEvent`, and its own exceptions. `DeckRegistry` keeps the registry and the mapping to
+  DEALER's types; `ChatService` no longer builds DECK's request; `ChatStream` relays parsed events.
+- `571e633`: dealer-ui reads DECK's state through `DeckClient`; `DealerClient` returns DEALER's state.
+- `02eb990`: DECK's `ProviderClient` on `RestClient`, building the provider's request and reading its events;
+  `ServerSentEventReader` (in `types`) frames both streams.
+- Kept as it was: the provider-unreachable message still ends in "null" when the JDK's exception has no message, so the
+  responses stay identical.
+
+**ACE follow-up:** agentic-coding-evaluation#739, on both ACE boards: `ContextProbe`, `ComposeChecks`, `BlackboxScenarios`
+and the UI's `TabManual` use their own `HttpClient`s outside client classes, and two views catch
+`RestClientResponseException`.
+
+**Checked (2026-11-27):**
+- Every module builds with NullAway, and a planted null dereference fails the build in all 9 packages of `deck-client`
+  and `deck-openai`; the 48 unit tests pass.
+- The golden capture is unchanged after the first and third commits.
+- The live view renders through `DeckClient`, and shows a stopped DECK as unreachable.
+- The full regression suite passes.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 

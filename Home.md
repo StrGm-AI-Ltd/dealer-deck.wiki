@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D151, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D152, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
