@@ -1274,8 +1274,10 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D138 | 2026-11-27 / 23 | DEALER persists its scheduler state (sessions, lease requests, reservations and evictions), so a restart neither loses its sessions nor orphans their DECK leases. The store, and whether queued lease requests are restored, are open (dealer#109) | **operator** (persistence, from the review of dealer#107); the details are proposals in dealer#109 | §13.10 |
 | D139 | 2026-11-27 / 23 | A client's access extends to model profiles, not only to DECK servers: the client API (dealer#62) can narrow a client to particular profiles on its servers. *Proposed:* a client without a profile list may use every profile of its servers | **operator** (the extension); the default is a proposal | §13.10 |
 | D140 | 2026-11-27 / 24 | Every name says what it holds. A name must not suggest a different kind of object (`clientConfig`, not `client`, for a `ClientConfig`; `modelName`, `serverRef`, `profileRef`, `heldLease`, `pendingLeaseRequest`), and a quantifier, an adjective or a generic word alone isn't a name (`minContextWindow`, not `min`; `promptTokens`, not `prompt`; `releasedLease`, not `released`; the pattern `VIRTUAL_MODEL_NAME`, not `AUTO`). Role names, protocol terms and configuration keys stay. ACE follows in agentic-coding-evaluation#732 | **operator** (the review of dealer#108) | §13.11 |
-| D141 | 2026-11-27 / 24 | "Null stays null, otherwise transform" uses one shared method, `Nulls.map(value, mapper)` in the `types` module, instead of a conditional at each call site; null-to-default conditionals stay. ACE follows in agentic-coding-evaluation#731 | **operator** (the review of dealer#108) | §13.11 |
+| D141 | 2026-11-27 / 24 | "Null stays null, otherwise transform" uses one shared method, `Nulls.mapNullable(value, mapper)` in the `types` module, statically imported, instead of a conditional at each call site; null-to-default conditionals stay. (Round 25 renamed it from `Nulls.map`, called with its class.) ACE follows in agentic-coding-evaluation#731 | **operator** (the review of dealer#108) | §13.11 |
 | D142 | 2026-11-27 / 24 | The microtypes stay records: a record's `equals()` already compares the value and accepts only its own type, and `EqualsIncompatibleType` fails the build on a cross-type comparison. Chosen over an abstract base class with an `equals()` overloaded per type, which collections would skip. `MicroTypeEqualityTest` (the `types` module's first tests) pins the behaviour down | **operator** (agreed to the reply to dealer#108's review, and to the tests) | §13.11 |
+| D143 | 2026-11-27 / 25 | A value with bounds is a microtype that checks them when it's created, with public constants for its bounds: `Priority` (1 to 100, `Priority.MIN` and `MAX`; a `Priority` schema in the API documents, mapped to the record) and `SessionId` (not blank, at most 200 characters). No separate range constant, and no bounds check where the value is used: `Priorities.RANGE` and `ChatController`'s checks went | **operator** (the review of dealer#108; chose the name `Priority`) | §13.12 |
+| D144 | 2026-11-27 / 25 | Controllers are presentation: a controller validates the request, builds domain objects, calls a service and maps the result to the API's types. Services hold the business logic, use no HTTP types or generated API models, and throw domain exceptions, which the exception handler maps to statuses. The microtypes and the API's generated enums stay shared by every layer (D132, D134). In its own PR, stacked on dealer#108; ACE follows in agentic-coding-evaluation#733 | **operator** (the review of dealer#108; chose full layering, its own PR, and shared enums) | §13.12 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2014,10 +2016,76 @@ Unchanged.
 **Implementation choices made during the build** (proposals, not yet reviewed):
 - Kept: configuration record components (`ClientConfig.name`, `DeckServerConfig.name`, `UpstreamModel.model`), whose
   names are their configuration keys; role names (`candidate`, `target`, `first`/`second`); protocol terms (`delta`,
-  `chunk`); and `Priorities.MIN` and `MAX`, always read with their class.
-- `Nulls` is called with its class (`Nulls.map`), not statically imported. Null-to-default conditionals
-  (`x == null ? "-" : x`) stay as they are.
+  `chunk`); and `Priorities.MIN` and `MAX`, always read with their class (`Priorities` became the `Priority` microtype in
+  §13.12).
+- `Nulls` is called with its class (`Nulls.map`), not statically imported (overruled in §13.12: `mapNullable`, statically
+  imported). Null-to-default conditionals (`x == null ? "-" : x`) stay as they are.
 - A lambda over a session's lease is `currentLease` (or `victimLease`), so it doesn't shadow the `heldLease` field.
+
+## 13.12 Bounded values, `mapNullable`, and layers (twenty-fifth round, 2026-11-27)
+
+**Operator decisions:**
+- D143: a value with bounds is a microtype that checks them when it's created (`Priority`, `SessionId`).
+- D144: controllers are presentation, and services hold the business logic, free of HTTP and of the API's model types.
+  The microtypes and the API's generated enums stay shared by every layer.
+- D141 amended: the shared method is `Nulls.mapNullable`, statically imported (it was `Nulls.map`, called with its
+  class).
+
+**In review** (re-check with `gh pr view 108 -R StrGm-AI-Ltd/dealer-deck`): dealer#108 gained four commits.
+- `518d438`: `Scheduler.candidates()` becomes `candidateProfiles()`. The operator suggested `candidateModels`, then chose
+  `candidateProfiles`: the method returns model profiles, and "model" in DEALER means the model a client requests (a
+  `ModelName`).
+- `94ffa3a`: a `Priority` microtype (D143), replacing `Priorities` and its `RANGE`. The name is singular because one
+  instance holds one priority (the operator's choice).
+  - Its bounds are the public constants `Priority.MIN` (1) and `Priority.MAX` (100), and the constructor throws outside
+    them. `Priority.DEFAULT_REQUEST` (50) is a request's priority without `X-Request-Priority`.
+  - API first: a `Priority` schema in `common.yaml` replaces the inline integers of `X-Request-Priority`,
+    `ClientInfo.priority` and `QueuedRequest`'s two priorities, and `schemaMappings` maps it to the record. The JSON is
+    unchanged.
+  - Every `int` priority in the code became a `Priority`. DEALER's only use of Commons Lang went with `RANGE`, and so did
+    the dependency.
+- `3a5f688`: `SessionId` checks the bounds its schema documents (not blank, at most 200 characters) when it's created,
+  instead of `ChatController`.
+- `c8d9297`: `Nulls.map` becomes `Nulls.mapNullable`, statically imported at all 11 calls in 7 files. The operator's
+  review overruled §13.11's choice to call it with its class: a name that says what it does alone can be imported.
+
+**Why `Priority` has a `valueOf(String)`:** configuration values can arrive as strings. With only the `Integer`
+constructor, `DEALER_CLIENTS_0_PRIORITY=70` failed to bind ("Failed to bind properties under
+'dealer.clients[0].priority'"); with a static `valueOf(String)`, it binds, and `0` or `high` stop DEALER at startup. That
+Spring's conversion finds the method by name is an inference from the run, not checked in Spring's source.
+
+**Layers (D144),** from the operator's review: "Do not put business logic in controllers. Controllers belong to the
+presentation layer, not the domain layer." Asked how far to go, the operator chose full layering, in its own PR stacked
+on dealer#108:
+- a controller validates the request, builds domain objects (microtypes and records), calls a service and maps the
+  result to the API's types;
+- a service holds the business logic, uses no status codes, `ResponseEntity`, `StreamingResponseBody` or generated API
+  models, and throws domain exceptions, which `Errors` maps to statuses and error bodies;
+- `Session.toInfo()` and the scheduler's getters that build API models move to mappers;
+- the microtypes and the generated enums (`SessionLeaseState`, `LeaseState`, `ServerType`, `Readiness`, `WorkerState`)
+  stay shared by every layer, as D132 decided for the enums (the operator's choice, over domain copies). DECK's
+  generated client models stay in `DeckRegistry`, which maps them to DEALER's own records.
+
+*Planned* (not started): five commits. DEALER's `ChatService` with domain exceptions; mappers for DEALER's API models;
+DECK's domain exceptions and its own chat stream type; DECK's servers returning domain records; `DeckRegistry` as DECK's
+client adapter.
+
+**ACE follow-ups,** on both ACE boards:
+- agentic-coding-evaluation#731 now asks for `mapNullable`, statically imported;
+- agentic-coding-evaluation#733: move the business logic out of the controllers into services (`BenchController`:
+  2,038 lines, 50 endpoints).
+
+**Checked (2026-11-27):** every commit compiles with NullAway on every module and passes the `types` module's tests, 43
+on the last (`PriorityTest`, `SessionIdTest`, and `MicroTypeEqualityTest` with `Priority`). The full regression suite passes on the
+third and fourth steps, unchanged, and so do these checks:
+- `X-Request-Priority` values `0`, `101` and `high` get their `400`s;
+- configured priorities bind from YAML and from an environment variable;
+- `X-Session-Id` missing, blank or 201 characters long gets a `400`, and 200 characters pass.
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- `Json.text`, `Json.number` and `Json.bool` keep their class, whose name completes theirs. Renaming them to say it
+  alone and importing them statically was offered.
+- `SessionId.MAX_LENGTH` is a public constant, like `Priority`'s bounds.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
