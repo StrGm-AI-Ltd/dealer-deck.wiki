@@ -1286,6 +1286,8 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D150 | 2026-11-27 / 29 | Code imports every class it uses and writes its simple name, never a fully qualified name. When two classes with one simple name meet in one file, the structure changes, not the import: dealer-ui's `Clients` became `DealerClient` and `DeckClients` (OpenAPI Generator 7.27's Spring generator ignores `apiNamePrefix`), and the mappers build the API's error bodies, so `Errors` imports Spring's `ErrorResponse`. ACE follows in agentic-coding-evaluation#737 | **operator** (the review of dealer#110; the two structures chosen when asked) | §13.16 |
 | D151 | 2026-11-27 / 29 | Logic that encodes a decision that may change lives in one place, named for its purpose: `AuthorizationHeaders` (in `types`) alone builds and reads the `Authorization` value (`forApiKey`, `apiKeyIn`, `forProviderCredential`), so another authentication scheme changes one class. ACE follows in agentic-coding-evaluation#738 | **operator** (the review of dealer#110) | §13.16 |
 | D152 | 2026-11-27 / 30 | Every remote API is called through a client class of its own (Fowler's Gateway), never a low-level HTTP client in business logic: DECK provides `deck-client` (`DeckClient`, one per DECK server, used by DEALER and the DEALER UI), and DECK's `ProviderClient` covers the provider. They are built on Spring HTTP Service Clients (`@HttpExchange` over `RestClient`, generated from the OpenAPI documents; a hand-written interface returns a stream as an `InputStream`), hide headers, bodies, statuses and streams, and return a stream as parsed events that keep their raw text. OpenFeign was considered and set aside: its reference calls it feature-complete and points to HTTP Service Clients. ACE follows in agentic-coding-evaluation#739 | **operator** (the review of dealer#110; the module and parsed events chosen when asked) | §13.17 |
+| D153 | 2026-11-27 / 31 | A client of an internal service takes and returns domain types, never the models generated from its OpenAPI document, and maps between them inside, for every caller, a view included: `DeckClient` returns `DeckProfile`, `DeckLease` and `DeckServerState`; dealer-ui's `DealerClient` returns a `DealerSnapshot`. The domain types use `Instant` and `Duration`, default the counts the API leaves optional, and live in the client's library when several applications use it. ACE follows in agentic-coding-evaluation#740 | **operator** (the review of dealer#110; domain records for the view's state too, chosen when asked) | §13.18 |
+| D154 | 2026-11-27 / 31 | A type named for an action or a role says what it's about: `RequestPlacement`, `LeaseAcquisition`, `ApiExceptionHandler`, `RefreshedMetrics`; and no two modules give one name to different concepts (DEALER's `ChatRelay`, not a second `ChatStream`). ACE follows in agentic-coding-evaluation#732 | **operator** (the review of dealer#110) | §13.18 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2285,6 +2287,36 @@ and the UI's `TabManual` use their own `HttpClient`s outside client classes, and
 - The golden capture is unchanged after the first and third commits.
 - The live view renders through `DeckClient`, and shows a stopped DECK as unreachable.
 - The full regression suite passes.
+
+## 13.18 Domain types from clients, type names, and the scheduler's lock (thirty-first round, 2026-11-27)
+
+**Operator decisions:**
+- D153: a client of an internal service takes and returns domain types, mapping the generated models inside. Asked whether
+  that covered the DEALER UI's state reads, the operator chose domain records for both DECK's and DEALER's state.
+- D154: type names say what they're about, and no two modules give one name to different concepts.
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained four commits.
+- `16f2e16`: `DeckClient` returns `DeckProfile` and `DeckLease`, moved from DEALER into `deck-client` (`git mv`), and maps
+  DECK's generated models itself; DEALER imports none of them now, only the shared `LeaseState` enum.
+- `e466464`: `DeckServerState` (from `DeckClient.state()`) and `DealerSnapshot` (from dealer-ui's `DealerClient.state()`),
+  with `Instant`/`Duration` and defaults, so the view no longer converts epoch numbers or checks for missing fields.
+- `0dac885`: `Placement` → `RequestPlacement` (the operator's comment), and on the same check `Acquisition` →
+  `LeaseAcquisition`, DEALER's `ChatStream` → `ChatRelay`, `Errors` → `ApiExceptionHandler`, the view's `Snapshot` →
+  `RefreshedMetrics`.
+- `ee0928f`: the operator asked to double-check that a `Session` is never used concurrently. It isn't: 21 call sites, all in
+  `Scheduler`, 16 inside `synchronized (lock)` and 5 in private methods only called under it; one lock object. The lock's
+  Javadoc now says what it guards.
+
+**Found:** dealer#112 (on the board): the scheduler calls DECK (acquire, release, evict) while holding that lock, so one slow
+DECK server can stall every request for up to 12 s per call (inferred from the code; not measured).
+
+**ACE follow-ups,** on both ACE boards: agentic-coding-evaluation#740 (the UI's `ServiceClient` returns ace-service's wire
+format, 30 `Api.*` records and `JsonNode`, to the views); #732 gained ACE's type names of this kind (`Collect`, `Intervene`,
+`Fmt`, `Resp`, `Proc`, `Sh`, …).
+
+**Checked (2026-11-27):** NullAway builds, with a planted null dereference failing the build in every package of
+`deck-client` and dealer-ui; the golden capture unchanged after each commit; the live view filled every grid from the
+records, with no "null"; the full regression suite passes after the domain-type and the rename commits.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
