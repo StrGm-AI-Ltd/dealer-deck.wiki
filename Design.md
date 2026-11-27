@@ -1289,6 +1289,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D153 | 2026-11-27 / 31 | A client of an internal service takes and returns domain types, never the models generated from its OpenAPI document, and maps between them inside, for every caller, a view included: `DeckClient` returns `DeckProfile`, `DeckLease` and `DeckServerState`; dealer-ui's `DealerClient` returns a `DealerSnapshot`. The domain types use `Instant` and `Duration`, default the counts the API leaves optional, and live in the client's library when several applications use it. ACE follows in agentic-coding-evaluation#740 | **operator** (the review of dealer#110; domain records for the view's state too, chosen when asked) | §13.18 |
 | D154 | 2026-11-27 / 31 | A type named for an action or a role says what it's about: `RequestPlacement`, `LeaseAcquisition`, `ApiExceptionHandler`, `RefreshedMetrics`; and no two modules give one name to different concepts (DEALER's `ChatRelay`, not a second `ChatStream`). ACE follows in agentic-coding-evaluation#732 | **operator** (the review of dealer#110) | §13.18 |
 | D155 | 2026-11-27 / 32 | Every calculation that encodes a rule gets a method named for what it computes, on the object that owns the data or next to its only caller, and a formula used twice lives in one shared place: `TokenPrices.costUsd` (in `types`) prices tokens for DEALER's accounting and DECK's spend alike; `fitsContext`, `DISPATCH_ORDER`, `outranks`, a session's `idleTime`, `leaseAge` and `withinMinimumLease`, `leaseBudgetInUse`, `Json.estimatedTokens`. ACE follows in agentic-coding-evaluation#741 | **operator** (the review of dealer#110) | §13.19 |
+| D156 | 2026-11-27 / 33 | Services take and return domain models, never JSON trees: the controllers parse a chat request into a shared `ChatRequest` (in `types`), which keeps the request's JSON opaque, so unmodelled fields still pass through, beside the fields DEALER and DECK act on (`model`, `stream`, `includeUsage`, `maxTokens`, `promptChars`); the clients rewrite the JSON, and DECK's `ChatChunkWriter` writes the stub's chunks. ACE follows in agentic-coding-evaluation#742 | **operator** (the review of dealer#110; one shared record with the JSON kept, chosen when asked) | §13.20 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2337,6 +2338,26 @@ calculations, the most in `ContextProbe` (28) and `RunBench` (11), e.g. `RunBenc
 
 **Checked (2026-11-27):** every module builds with NullAway, and 50 unit tests pass; the golden capture is unchanged, costs,
 spend and the budget conflict included; the full regression suite passes.
+
+## 13.20 Services without JSON trees, and `openChatStream` (thirty-third round, 2026-11-27)
+
+**Operator decision:** D156: services work on domain models, never JSON trees. Asked how to keep the fields DEALER and DECK
+pass through to the provider, the operator chose one shared `ChatRequest` record that keeps the request's JSON.
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained two commits.
+- `5413d68`: `ChatService.openStream` → `openChatStream`, like every other chat method.
+- `b28a46b`: `ChatRequest` (`json`, `model`, `stream`, `includeUsage`, `maxTokens`, `promptChars`) with one parser, used by
+  both `ChatController`s; `DeckClient` and `ProviderClient` rewrite the JSON; `ChatService`, `DeckServer.openChatStream`,
+  the stub and the OpenAI-compatible server read the record. On the same check: `ChatChunkWriter` (DECK's `mapper`) writes
+  the stub's chunks, which the stub had built as `ObjectNode`s and framed itself; DECK's `Json` helpers moved to `types` as
+  `JsonFields`, and its token estimate became `TokenEstimates.fromChars`.
+- The operator's duplicate comment on `DeckRegistry` (19:32, the same as 19:41) was answered with a pointer.
+
+**ACE follow-up:** agentic-coding-evaluation#742, on both ACE boards: 232 mentions of `JsonNode`, `ObjectNode` or
+`ArrayNode` in 31 files, and 128 method signatures with `Map<String, Object>` (50 in `BenchController`).
+
+**Checked (2026-11-27):** every module builds with NullAway, and 54 unit tests pass (4 new for `ChatRequest`); the golden
+capture is unchanged after each commit; the full regression suite passes.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
