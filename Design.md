@@ -1277,7 +1277,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D141 | 2026-11-27 / 24 | "Null stays null, otherwise transform" uses one shared method, `Nulls.mapNullable(value, mapper)` in the `types` module, statically imported, instead of a conditional at each call site; null-to-default conditionals stay. (Round 25 renamed it from `Nulls.map`, called with its class.) ACE follows in agentic-coding-evaluation#731 | **operator** (the review of dealer#108) | §13.11 |
 | D142 | 2026-11-27 / 24 | The microtypes stay records: a record's `equals()` already compares the value and accepts only its own type, and `EqualsIncompatibleType` fails the build on a cross-type comparison. Chosen over an abstract base class with an `equals()` overloaded per type, which collections would skip. `MicroTypeEqualityTest` (the `types` module's first tests) pins the behaviour down | **operator** (agreed to the reply to dealer#108's review, and to the tests) | §13.11 |
 | D143 | 2026-11-27 / 25 | A value with bounds is a microtype that checks them when it's created, with public constants for its bounds: `Priority` (1 to 100, `Priority.MIN` and `MAX`; a `Priority` schema in the API documents, mapped to the record) and `SessionId` (not blank, at most 200 characters). No separate range constant, and no bounds check where the value is used: `Priorities.RANGE` and `ChatController`'s checks went | **operator** (the review of dealer#108; chose the name `Priority`) | §13.12 |
-| D144 | 2026-11-27 / 25 | Controllers are presentation: a controller validates the request, builds domain objects, calls a service and maps the result to the API's types. Services hold the business logic, use no HTTP types or generated API models, and throw domain exceptions, which the exception handler maps to statuses. The microtypes and the API's generated enums stay shared by every layer (D132, D134). In its own PR, stacked on dealer#108; ACE follows in agentic-coding-evaluation#733 | **operator** (the review of dealer#108; chose full layering, its own PR, and shared enums) | §13.12 |
+| D144 | 2026-11-27 / 25 | Controllers are presentation: a controller validates the request, builds domain objects, calls a service and maps the result to the API's types. Services hold the business logic, use no HTTP types or generated API models, and throw domain exceptions, which the exception handler maps to statuses. The microtypes and the API's generated enums stay shared by every layer (D132, D134); DECK's profile and state reports become domain records too, mirroring their schemas. In its own PR, dealer#110, stacked on dealer#108; ACE follows in agentic-coding-evaluation#733 | **operator** (the review of dealer#108; chose full layering, its own PR, shared enums, and domain records for DECK's reports) | §13.12 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2027,7 +2027,7 @@ Unchanged.
 **Operator decisions:**
 - D143: a value with bounds is a microtype that checks them when it's created (`Priority`, `SessionId`).
 - D144: controllers are presentation, and services hold the business logic, free of HTTP and of the API's model types.
-  The microtypes and the API's generated enums stay shared by every layer.
+  The microtypes and the API's generated enums stay shared by every layer, and DECK's reports become domain records.
 - D141 amended: the shared method is `Nulls.mapNullable`, statically imported (it was `Nulls.map`, called with its
   class).
 
@@ -2066,9 +2066,29 @@ on dealer#108:
   stay shared by every layer, as D132 decided for the enums (the operator's choice, over domain copies). DECK's
   generated client models stay in `DeckRegistry`, which maps them to DEALER's own records.
 
-*Planned* (not started): five commits. DEALER's `ChatService` with domain exceptions; mappers for DEALER's API models;
-DECK's domain exceptions and its own chat stream type; DECK's servers returning domain records; `DeckRegistry` as DECK's
-client adapter.
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110, stacked on dealer#108, in five
+commits.
+- `936992b`: DEALER's `ChatService` and `ChatStream` take the routing out of `ChatController`. Domain exceptions
+  (`ModelNotFoundException`, `LeaseUnavailableException`, `DeckUnreachableException`, `DeckErrorException`) replace
+  `ApiException` in the services, and the chat call to DECK moves into `DeckRegistry`.
+- `381eddc`: the scheduler and `Session` return snapshots (`SessionSnapshot`, `LeaseRequestSnapshot`, `Eviction`);
+  `ModelService` and `StateService` assemble `/v1/models` and `/metrics/state`; `DealerApiMapper` builds the API models.
+- `662181e`: DECK's client models stay in `DeckRegistry`, which maps them to `DeckProfile` and `DeckLease`.
+- `170a035`: DECK's domain exceptions, a `ChatStream` instead of `StreamingResponseBody`, and `ProviderClient`, which makes
+  the provider call.
+- `2af66ad`: DECK's servers return domain records (`OfferedProfiles`, `ServerState`, `LeaseSnapshot`), which
+  `DeckApiMapper` maps.
+
+**DECK's reports became domain records** (the operator's choice), rather than staying generated models built by the
+servers. About 8 records mirror their schemas field by field, and CLAUDE.md §15.2 gained an exception for domain records.
+DECK's call to its provider moved into a client adapter, `ProviderClient`, as DEALER's call to DECK lives in
+`DeckRegistry`.
+
+**Checked for dealer#110 (2026-11-27):** every commit builds with NullAway. A golden capture of 32 responses (every read
+endpoint and error path whose code moved, on DEALER, a stub DECK and two OpenAI-compatible DECKs, one on a fake upstream
+and one on a dead one) is unchanged byte for byte after each commit. The full regression suite passes. In that run, #64's
+case D took its other order, because the second `small-a` request beat the switch the script sends 0.3 s earlier; three
+reruns on the same build took the usual order.
 
 **ACE follow-ups,** on both ACE boards:
 - agentic-coding-evaluation#731 now asks for `mapNullable`, statically imported;
