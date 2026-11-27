@@ -1955,7 +1955,8 @@ already counted in flight, and alone may cancel it) or waits behind another's.
   `leaseReductions`).
 
 **ACE:** agentic-coding-evaluation#730, in review, applies D137 and D136 to ACE (closing ACE#728):
-- static imports and one stream operation per line, in main and test code; the benchmark's fixtures are untouched;
+- static imports for self-describing methods and constants, and one stream operation per line, in main and test code;
+  the benchmark's fixtures are untouched;
 - nine operational settings (timeouts, a poll interval, tolerances, a cap) move to `ace.operations`.
 
 The harness's limits and thresholds stay constants: they change scores, and runs are compared through
