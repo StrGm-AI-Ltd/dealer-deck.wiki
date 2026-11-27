@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D135, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D139, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -41,7 +41,8 @@ DECK's former repo is archived, and its issues moved here.
 OpenAI-compatible server that can also front a local oMLX server. Every error has the documented error
 body, and the code's nullability is declared with JSpecify and checked by NullAway (Design §13.5–§13.7).
 Acquiring a lease is idempotent per session and profile (Design §13.8). In review: one lease per session,
-microtypes for the ids and names DECK and DEALER exchange, and states as enums in the APIs (Design §13.9).
+microtypes for the ids and names DECK and DEALER exchange, and states as enums in the APIs (Design §13.9), and configurable timeouts and limits
+(Design §13.10).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the

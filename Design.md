@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-11-26.**
+> **Public edition of the design document, exported from the author's notes on 2026-11-27.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1269,6 +1269,10 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D133 | 2026-11-26 / 22 | A session's state is encapsulated: `Session` is a class with private fields, which the scheduler changes only through methods that keep its invariants, and its immutable parts are records (`HeldLease`, `LeaseRequest`, `Placement`). The operator first asked for a record; a record's fields are final, so every change would rebuild and replace the session, and every holder of the old one would see stale state | **operator** (the review of dealer#107; agreed to the class over the record) | §13.9 |
 | D134 | 2026-11-26 / 22 | Identifiers and names are microtypes: `LeaseId`, `ProfileId`, `SessionRef`, `SessionId`, `ModelName`, `ClientName` and `ServerName`, records implementing `MicroType<T>` in a `types` module. API first: the documents declare them as named string schemas, and OpenAPI Generator's `schemaMappings` makes the generated code use the records, so the JSON doesn't change. Error Prone's `EqualsIncompatibleType` and `CollectionIncompatibleType` fail the build on a comparison of one with a plain string | **operator** (the review of dealer#107: microtypes, API first, in the same PR) | §13.9 |
 | D135 | 2026-11-26 / 22 | One private lock in `AbstractDeckServer` guards DECK's lease store, every lease's state and usage, and a server's own capacity state, replacing three monitors; `LeaseRecord`'s state and usage change only through it | **operator** (asked for the follow-ups proposed in dealer#107's review; dealer#108, in review) | §13.9 |
+| D136 | 2026-11-27 / 23 | A value an operator may want to change is configuration, not a constant: timeouts, intervals, polling, history sizes and limits live in each application's configuration, with their defaults in `application.yml`, and can be overridden without a rebuild (17 values moved across DEALER, DECK and the UI). Constants stay for facts of the code: units, protocol strings, formats, the API's documented limits, the stub's simulated hardware | **operator** (the review of dealer#107; dealer#108) | §13.10 |
+| D137 | 2026-11-27 / 23 | Code conventions from the review of dealer#107: one stream operation per line, with an 8-space continuation; static imports for methods whose name says what they do without their class (`comparingInt`, `max`, `requireNonNull`), but not for factories or generic names (`List.of`, `String.format`); a `TODO(#issue)` at every place a deferred fix will touch; precise type names (`ModelProfileRef`, `DeckServerRef`, `UpstreamModel`, `ClientConfig`, `DeckServerConfig`). ACE gets the same conventions in its own PR | **operator** (the review of dealer#107; dealer#108) | §13.10 |
+| D138 | 2026-11-27 / 23 | DEALER persists its scheduler state (sessions, lease requests, reservations and evictions), so a restart neither loses its sessions nor orphans their DECK leases. The store, and whether queued lease requests are restored, are open (dealer#109) | **operator** (persistence, from the review of dealer#107); the details are proposals in dealer#109 | §13.10 |
+| D139 | 2026-11-27 / 23 | A client's access extends to model profiles, not only to DECK servers: the client API (dealer#62) can narrow a client to particular profiles on its servers. *Proposed:* a client without a profile list may use every profile of its servers | **operator** (the extension); the default is a proposal | §13.10 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1901,6 +1905,53 @@ dealer#63, #66, #69 and #71. Of the new must-fix issues, #101 is fixed too, and 
 pins a virtual thread for up to the 10 s read timeout (a `ReentrantLock`, or the calls moved out of the lock);
 `Worker.loadedProfile` mixes a state into a profile id (`loading <profile>`); API keys could be a microtype that
 redacts itself in `toString()`; and the type names `ClientDef` and `ServerDef` keep their abbreviation.
+
+## 13.10 Configuration, code conventions, and dealer#107's later reviews (twenty-third round, 2026-11-27)
+
+**Operator decisions:** D136 (configuration, not constants), D137 (code conventions: streams, static imports, `TODO`s,
+precise type names), D138 (DEALER's state persisted, dealer#109) and D139 (client access by model profile, dealer#62).
+
+**In review, not merged** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck`):
+- dealer#107 also gained `fd957ac`, a comment explaining why `place()` waits outside the lock, and `d94039c`, a
+  `TODO(#62)` at each place a client's allowed servers and profiles will apply.
+- dealer#108 merged #107's latest commits (`5bbb032`), then added:
+  - static imports (`8adb174`) and one stream operation per line (`1938a64`);
+  - `TODO(#109)` and `TODO(#103)` (`396c16e`);
+  - `ModelProfileRef` (`2706068`), then `DeckServerRef`, `UpstreamModel`, `ClientConfig` and `DeckServerConfig`;
+  - the configuration (`d2bfee5`).
+
+**Filed and updated:**
+- dealer#109 (must, v1): persist DEALER's scheduler state (D138).
+- dealer#62: extended to model profiles (D139), as decision 6 in the issue.
+- The "DEALER + DECK" project board now holds all 99 issues; #40 and #62–#105 had never been added. New issues go
+  onto it when they're filed.
+
+**Why the `queuedAhead` flag stays:** the review suggested waiting for the placement inside the lock. That would
+deadlock DEALER: the dispatch that places a queued lease request later, from `release()` or `tick()`, needs the
+same lock. The flag says whether a request owns the queued lease request (it dispatches it, gets its placement
+already counted in flight, and alone may cancel it) or waits behind another's.
+
+**Checked on the running services (2026-11-27):**
+- **The full regression suite after each step:** #64's cases A to F, #65 and its 20-way race, #70, #82, #101 and the
+  eviction scenario. Unchanged.
+- **The settings take effect when overridden:** with `readiness-timeout-seconds=5`, the `503` comes after 5.1 s
+  instead of 90; with `deck.recent-leases=2`, `/metrics/state` reports 2 of 3 leases. The UI starts with its new
+  settings.
+- **The merge of #107 into #108** differs from the tested tree only in comment lines.
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- The new settings follow the existing style: an `int` with its unit in the name (`readiness-timeout-seconds`,
+  `tick-millis`). `@Scheduled` reads them through `fixedDelayString`.
+- `X-Session-Id`'s 1-to-200 length is now documented in the `SessionId` schema. The generator ignores constraints on
+  a mapped schema, so `ChatController` still enforces it.
+- Kept as constants: unit conversions, protocol strings and formats, the priority range and the `auto-*` tiers (the
+  API's contract), the stub's simulated hardware, and the heuristic for estimating tokens (`CHARS_PER_TOKEN`).
+- A static import can't carry an explicit type argument, so the scheduler's sort types its lambda's parameter
+  instead.
+- Three pipelines buried in argument lists became a local variable or a small method (`reservedProfile`,
+  `leaseReductions`).
+
+**Open point:** ACE's PR with the same conventions (D137) and a review of its constants (D136).
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
