@@ -1273,6 +1273,9 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D137 | 2026-11-27 / 23 | Code conventions from the review of dealer#107: one stream operation per line, with an 8-space continuation; static imports for methods and constants whose name says what they do without their class (`comparingInt`, `max`, `requireNonNull`, `SERVICE_UNAVAILABLE`), but not for factories, generic names or domain enum constants (`List.of`, `String.format`, `LeaseState.READY`); accessors called where they're needed, not aliased in locals; a `TODO(#issue)` at every place a deferred fix will touch; precise type names (`ModelProfileRef`, `DeckServerRef`, `UpstreamModel`, `ClientConfig`, `DeckServerConfig`). ACE gets the same conventions in its own PR | **operator** (the review of dealer#107; dealer#108) | §13.10 |
 | D138 | 2026-11-27 / 23 | DEALER persists its scheduler state (sessions, lease requests, reservations and evictions), so a restart neither loses its sessions nor orphans their DECK leases. The store, and whether queued lease requests are restored, are open (dealer#109) | **operator** (persistence, from the review of dealer#107); the details are proposals in dealer#109 | §13.10 |
 | D139 | 2026-11-27 / 23 | A client's access extends to model profiles, not only to DECK servers: the client API (dealer#62) can narrow a client to particular profiles on its servers. *Proposed:* a client without a profile list may use every profile of its servers | **operator** (the extension); the default is a proposal | §13.10 |
+| D140 | 2026-11-27 / 24 | Every name says what it holds. A name must not suggest a different kind of object (`clientConfig`, not `client`, for a `ClientConfig`; `modelName`, `serverRef`, `profileRef`, `heldLease`, `pendingLeaseRequest`), and a quantifier, an adjective or a generic word alone isn't a name (`minContextWindow`, not `min`; `promptTokens`, not `prompt`; `releasedLease`, not `released`; the pattern `VIRTUAL_MODEL_NAME`, not `AUTO`). Role names, protocol terms and configuration keys stay. ACE follows in agentic-coding-evaluation#732 | **operator** (the review of dealer#108) | §13.11 |
+| D141 | 2026-11-27 / 24 | "Null stays null, otherwise transform" uses one shared method, `Nulls.map(value, mapper)` in the `types` module, instead of a conditional at each call site; null-to-default conditionals stay. ACE follows in agentic-coding-evaluation#731 | **operator** (the review of dealer#108) | §13.11 |
+| D142 | 2026-11-27 / 24 | The microtypes stay records: a record's `equals()` already compares the value and accepts only its own type, and `EqualsIncompatibleType` fails the build on a cross-type comparison. Chosen over an abstract base class with an `equals()` overloaded per type, which collections would skip | **proposal** (the reply to dealer#108's review; awaiting the operator) | §13.11 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -1967,6 +1970,48 @@ already counted in flight, and alone may cancel it) or waits behind another's.
 The harness's limits and thresholds stay constants: they change scores, and runs are compared through
 `HARNESS_VERSION`. Four more values, the journal cache and three UI values, are deferred to ACE#729. The default test
 suite passes after each commit (1230 tests), and `ace-service` starts with the new settings.
+
+## 13.11 Names, null handling, and dealer#108's review (twenty-fourth round, 2026-11-27)
+
+**Operator decisions:** D140 (names that say what they hold) and D141 (one shared `Nulls.map` for null-to-null
+conditionals). D142 (the microtypes stay records) is a proposal, answering the review; it awaits the operator.
+
+**In review** (re-check with `gh pr view 108 -R StrGm-AI-Ltd/dealer-deck`): dealer#108 gained three commits.
+- `a0fd007`: names that say what kind of object they hold, e.g. `clientConfig`, `modelName`, `serverRef`, `profileRef`,
+  `heldLease`, `leaseRecord`, `pendingLeaseRequest`, and `AutoTier.modelName`.
+- `c040e85`: `ai.strgm.util.Nulls.map`, in the `types` module, replacing all 11 null-to-null conditionals.
+- `bc1507b`: names that aren't only a quantifier, an adjective or a generic word: 89 declarations in 14 files, e.g.
+  `minContextWindow`, `allProfileRefs`, `promptTokens`, `releasedLease`, and `VIRTUAL_MODEL_NAME` for the constant
+  `AUTO`. The same commit replaced `isVirtual` (see below).
+
+**Why `isVirtual` went:** the review asked why `candidates()` didn't use it. `candidates()` needs the `N` from
+`auto-<N>k`, which a boolean can't give, so it matched the pattern a second time. And nothing called `isVirtual`, ever
+since it was added. One method, `virtualModelContextWindow(modelName)`, now matches once and returns the window, or
+an empty `OptionalInt` for a model that isn't virtual.
+
+**Why the microtypes stay records (D142, proposed):** the review asked for an abstract class with an `equals()`
+overloaded per type. A record's `equals()` already compares the value and accepts only its own type, which a run
+confirmed: two `LeaseId`s with the same value are equal and share a `hashCode`, a `LeaseId` never equals a `ProfileId`,
+and collections treat them by value. Records can't extend a class, and an overloaded `equals(LeaseId)` is skipped by
+collections (Effective Java, Item 10; Error Prone's `NonOverridingEquals`). `EqualsIncompatibleType` already fails the
+build on a cross-type comparison. Tests that pin this down were offered.
+
+**ACE follow-ups,** on both ACE boards:
+- agentic-coding-evaluation#731: `Nulls.map` for ACE's 107 null-to-null conditionals, in 27 files;
+- agentic-coding-evaluation#732: names that don't say what they hold, of both kinds; 113 declarations of the second
+  kind, in 55 files.
+
+**Checked (2026-11-27):** every step compiles with NullAway on every module. The full regression suite passes on the
+second and third steps: #64's cases A to F, #65 and its 20-way race, #70, #82, #101 and the eviction scenario.
+Unchanged.
+
+**Implementation choices made during the build** (proposals, not yet reviewed):
+- Kept: configuration record components (`ClientConfig.name`, `DeckServerConfig.name`, `UpstreamModel.model`), whose
+  names are their configuration keys; role names (`candidate`, `target`, `first`/`second`); protocol terms (`delta`,
+  `chunk`); and `Priorities.MIN` and `MAX`, always read with their class.
+- `Nulls` is called with its class (`Nulls.map`), not statically imported. Null-to-default conditionals
+  (`x == null ? "-" : x`) stay as they are.
+- A lambda over a session's lease is `currentLease` (or `victimLease`), so it doesn't shadow the `heldLease` field.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
