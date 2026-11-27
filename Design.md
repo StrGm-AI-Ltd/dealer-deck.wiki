@@ -1917,7 +1917,8 @@ precise type names), D138 (DEALER's state persisted, dealer#109) and D139 (clien
 - dealer#108 merged #107's latest commits (`5bbb032`), then added:
   - static imports (`8adb174`) and one stream operation per line (`1938a64`);
   - `TODO(#109)` and `TODO(#103)` (`396c16e`);
-  - `ModelProfileRef` (`2706068`), then `DeckServerRef`, `UpstreamModel`, `ClientConfig` and `DeckServerConfig`;
+  - `ModelProfileRef` (`2706068`), then `DeckServerRef`, `UpstreamModel`, `ClientConfig` and `DeckServerConfig`
+    (`a37b770`);
   - the configuration (`d2bfee5`).
 
 **Filed and updated:**
@@ -1951,7 +1952,13 @@ already counted in flight, and alone may cancel it) or waits behind another's.
 - Three pipelines buried in argument lists became a local variable or a small method (`reservedProfile`,
   `leaseReductions`).
 
-**Open point:** ACE's PR with the same conventions (D137) and a review of its constants (D136).
+**ACE:** agentic-coding-evaluation#730, in review, applies D137 and D136 to ACE (closing ACE#728):
+- static imports and one stream operation per line, in main and test code; the benchmark's fixtures are untouched;
+- nine operational settings (timeouts, a poll interval, tolerances, a cap) move to `ace.operations`.
+
+The harness's limits and thresholds stay constants: they change scores, and runs are compared through
+`HARNESS_VERSION`. Four more values, the journal cache and three UI values, are deferred to ACE#729. The default test
+suite passes after each commit (1230 tests), and `ace-service` starts with the new settings.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
