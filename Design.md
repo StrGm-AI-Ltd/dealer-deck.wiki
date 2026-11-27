@@ -1283,6 +1283,8 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D147 | 2026-11-27 / 26 | Pull requests merge with a merge commit only, never squashed or rebased, so every commit stays in the history with its own SHA; dealer-deck's and ACE's settings, and ACE's `main-protection` ruleset, allow merge commits only | **operator** | §13.13 |
 | D148 | 2026-11-27 / 27 | A UTC timestamp is an `Instant` and a span of time a `Duration`, never a `long` of epoch milliseconds or seconds; epoch numbers remain only at a boundary (a documented API field, written by a mapper; a protocol's number; a name built from the time). ACE follows in agentic-coding-evaluation#735 | **operator** (the review of dealer#110) | §13.14 |
 | D149 | 2026-11-27 / 28 | A `for` loop whose index isn't used in its logic becomes a stream when it computes a value, or `forEach` when it acts on each element; `filter` and `map` have no side effects. A loop stays when its index takes part in the logic, when its body throws a checked exception, or when it stops at the first success and carries state from one iteration to the next. ACE follows in agentic-coding-evaluation#736 | **operator** (the review of dealer#110) | §13.15 |
+| D150 | 2026-11-27 / 29 | Code imports every class it uses and writes its simple name, never a fully qualified name. When two classes with one simple name meet in one file, the structure changes, not the import: dealer-ui's `Clients` became `DealerClient` and `DeckClients` (OpenAPI Generator 7.27's Spring generator ignores `apiNamePrefix`), and the mappers build the API's error bodies, so `Errors` imports Spring's `ErrorResponse`. ACE follows in agentic-coding-evaluation#737 | **operator** (the review of dealer#110; the two structures chosen when asked) | §13.16 |
+| D151 | 2026-11-27 / 29 | Logic that encodes a decision that may change lives in one place, named for its purpose: `AuthorizationHeaders` (in `types`) alone builds and reads the `Authorization` value (`forApiKey`, `apiKeyIn`, `forProviderCredential`), so another authentication scheme changes one class. ACE follows in agentic-coding-evaluation#738 | **operator** (the review of dealer#110) | §13.16 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2210,6 +2212,42 @@ document calls for.
 
 **Checked (2026-11-27):** every module builds with NullAway, and the 43 unit tests pass; the golden capture is unchanged;
 the full regression suite passes on `1d8bc2d`; the build passes on `587904b`, which adds two comments.
+
+## 13.16 Imports, and one place for authorization (twenty-ninth round, 2026-11-27)
+
+**Operator decisions:**
+- D150: imports, never fully qualified class names; a clash is resolved by structure. Asked how, the operator chose to
+  split dealer-ui's `Clients` and to have the mappers build the error bodies.
+- D151: logic that may change lives in one place, named for its purpose: `AuthorizationHeaders`.
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained two commits.
+- `520a3fe`, imports: 14 qualified names in 5 files.
+  - Six were simply imported.
+  - Eight faced a clash, resolved by structure: `DealerClient` and `DeckClients`, each with its own generated
+    `MetricsApi`, sharing a package-private `ProxyFactories`; and `DealerApiMapper.errorResponse`,
+    `DeckApiMapper.errorResponse` and `DeckApiMapper.leaseConflict`, so `Errors` builds no API models and imports
+    Spring's `ErrorResponse`.
+  - A per-document prefix for the generated interfaces was tried first: OpenAPI Generator 7.27's
+    `SpringCodegen.toApiName` ignores `apiNamePrefix`.
+- `cc3d975`, authorization: `AuthorizationHeaders`, in `types` (`ai.strgm.util`), builds and reads the `Authorization`
+  value.
+  - `DeckRegistry` (3 places), dealer-ui's `ProxyFactories` and both `AuthFilter`s use it. The two filters used to read
+    the header two different ways.
+  - `scenario.sh` gets an `auth_header` function.
+  - DEALER's filter used `""` for "no key"; a missing key is now null, so a client whose key is configured empty no
+    longer matches requests without one.
+
+**ACE follow-ups,** on both ACE boards:
+- agentic-coding-evaluation#737: 815 qualified names in code, only 8 of them facing a clash (ApexCharts' axis classes);
+- agentic-coding-evaluation#738: `"Bearer " + key` in four places.
+
+**Checked (2026-11-27):**
+- Both commits: the build passes, the golden capture is unchanged, and the full regression suite passes.
+- The live view renders on test ports, through the new clients.
+- `cc3d975`:
+  - the build passes, with 46 unit tests, 3 of them new for `AuthorizationHeaders`;
+  - 12 header checks give `401` or `200` as expected;
+  - `scenario.sh` runs against a test DEALER.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
