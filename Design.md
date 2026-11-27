@@ -1288,6 +1288,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D152 | 2026-11-27 / 30 | Every remote API is called through a client class of its own (Fowler's Gateway), never a low-level HTTP client in business logic: DECK provides `deck-client` (`DeckClient`, one per DECK server, used by DEALER and the DEALER UI), and DECK's `ProviderClient` covers the provider. They are built on Spring HTTP Service Clients (`@HttpExchange` over `RestClient`, generated from the OpenAPI documents; a hand-written interface returns a stream as an `InputStream`), hide headers, bodies, statuses and streams, and return a stream as parsed events that keep their raw text. OpenFeign was considered and set aside: its reference calls it feature-complete and points to HTTP Service Clients. ACE follows in agentic-coding-evaluation#739 | **operator** (the review of dealer#110; the module and parsed events chosen when asked) | §13.17 |
 | D153 | 2026-11-27 / 31 | A client of an internal service takes and returns domain types, never the models generated from its OpenAPI document, and maps between them inside, for every caller, a view included: `DeckClient` returns `DeckProfile`, `DeckLease` and `DeckServerState`; dealer-ui's `DealerClient` returns a `DealerSnapshot`. The domain types use `Instant` and `Duration`, default the counts the API leaves optional, and live in the client's library when several applications use it. ACE follows in agentic-coding-evaluation#740 | **operator** (the review of dealer#110; domain records for the view's state too, chosen when asked) | §13.18 |
 | D154 | 2026-11-27 / 31 | A type named for an action or a role says what it's about: `RequestPlacement`, `LeaseAcquisition`, `ApiExceptionHandler`, `RefreshedMetrics`; and no two modules give one name to different concepts (DEALER's `ChatRelay`, not a second `ChatStream`). ACE follows in agentic-coding-evaluation#732 | **operator** (the review of dealer#110) | §13.18 |
+| D155 | 2026-11-27 / 32 | Every calculation that encodes a rule gets a method named for what it computes, on the object that owns the data or next to its only caller, and a formula used twice lives in one shared place: `TokenPrices.costUsd` (in `types`) prices tokens for DEALER's accounting and DECK's spend alike; `fitsContext`, `DISPATCH_ORDER`, `outranks`, a session's `idleTime`, `leaseAge` and `withinMinimumLease`, `leaseBudgetInUse`, `Json.estimatedTokens`. ACE follows in agentic-coding-evaluation#741 | **operator** (the review of dealer#110) | §13.19 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2317,6 +2318,25 @@ format, 30 `Api.*` records and `JsonNode`, to the views); #732 gained ACE's type
 **Checked (2026-11-27):** NullAway builds, with a planted null dereference failing the build in every package of
 `deck-client` and dealer-ui; the golden capture unchanged after each commit; the live view filled every grid from the
 records, with no "null"; the full regression suite passes after the domain-type and the rename commits.
+
+## 13.19 Calculations in named methods (thirty-second round, 2026-11-27)
+
+**Operator decision:** D155: a calculation that encodes a rule gets a method named for what it computes, and a formula
+used twice lives in one place.
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained `7663faf`.
+- The token cost: `TokenPrices` moved from `deck-client`'s `DeckProfile` into `types`, with `costUsd(...)`; DEALER's
+  `Session.endRequest` and DECK's `OpenAiCompatibleServer.cost` had each written the formula out. A unit test covers it.
+- On the same sweep: `DeckProfile.fitsContext` (written twice in `candidateProfiles`), `DISPATCH_ORDER`, `outranks` (only a
+  higher client priority evicts, D59), `Session.idleTime`, `leaseAge` and `withinMinimumLease`, DECK's `leaseBudgetInUse`,
+  `Json.estimatedTokens` (written twice; `CHARS_PER_TOKEN` is private now), and the stub's `completionTokens`,
+  `timeToFirstTokenMillis`, `millisPerToken` and `advertisedSpeed`.
+
+**ACE follow-up:** agentic-coding-evaluation#741, on both ACE boards: about 94 lines of inline budget, context and time
+calculations, the most in `ContextProbe` (28) and `RunBench` (11), e.g. `RunBench.java:292`'s `tokens - spent > tokens * 0.2`.
+
+**Checked (2026-11-27):** every module builds with NullAway, and 50 unit tests pass; the golden capture is unchanged, costs,
+spend and the budget conflict included; the full regression suite passes.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
