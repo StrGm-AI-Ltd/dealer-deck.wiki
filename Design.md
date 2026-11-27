@@ -1844,12 +1844,15 @@ and #70 fixed. Today's new must-fix issues are separate: dealer#100, #101, #103 
 **Operator decisions:** D131 (one lease and one queued lease request per session), D132 (states as enums in the
 APIs), D133 (an encapsulated session), D134 (microtypes, API first) and D135 (one lock for DECK's lease store).
 
-**In review, not merged** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck`):
-- dealer#107 fixes dealer#64 (D131) and dealer#101, and carries the review's fixes: `c0461ae` (#101), `78b21c2`
-  (#64), `f9358c4` (`Waiter` becomes `LeaseRequest`), `0905ff5` (D132), `5d5f11b` (D133), `0837c81` (D134) and
-  `fd957ac` (a comment on why `place()` waits outside the lock).
-- dealer#108, stacked on #107: D135 (`addc5db`), a rename sweep of the remaining abbreviations (`11655a7`), and
-  schema-mismatch errors that name the field in `param` (`1523dc3`). It retargets to `main` once #107 merges.
+**Merged** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck --state merged`):
+- dealer#107, merged 2026-11-27 01:42 GMT as `6001a35`, fixed dealer#64 (D131) and dealer#101, and carries the
+  review's fixes: `c0461ae` (#101), `78b21c2` (#64), `f9358c4` (`Waiter` becomes `LeaseRequest`), `0905ff5` (D132),
+  `5d5f11b` (D133), `0837c81` (D134), `fd957ac` (a comment on why `place()` waits outside the lock) and `d94039c`
+  (round 23's `TODO(#62)`s). GitHub closed #64 and #101.
+
+**In review:** dealer#108: D135 (`addc5db`), a rename sweep of the remaining abbreviations (`11655a7`), and
+schema-mismatch errors that name the field in `param` (`1523dc3`), plus round 23's work (§13.10). It targets `main`
+since #107 merged.
 
 **dealer#64, reproduced live on `main`:** a session remembered one lease, but asked DECK for a second one in two
 cases: a model switch while a request was streaming, and two concurrent first requests for different models. The
@@ -1880,8 +1883,9 @@ ports:
   its prices give).
 - **Each commit compiles on its own,** and a deliberate violation of each Error Prone check fails the build.
 
-**Status of the API review's must-fix list:** once dealer#107 merges, #64 is fixed, and the list is down to four:
-dealer#63, #66, #69 and #71. Of the new must-fix issues, #101 is fixed too, and #100, #103 and #105 remain.
+**Status of the API review's must-fix list:** with dealer#107 merged, #64 is fixed, and the list is down to four:
+dealer#63, #66, #69 and #71. Of the new must-fix issues, #101 is fixed too, and #100, #103 and #105 remain, with
+#109 added in round 23.
 
 **Implementation choices made during the build** (proposals, not yet reviewed):
 - Requests waiting behind a session's lease request block on its `CompletableFuture`, outside the scheduler's
@@ -1911,9 +1915,10 @@ redacts itself in `toString()`; and the type names `ClientDef` and `ServerDef` k
 **Operator decisions:** D136 (configuration, not constants), D137 (code conventions: streams, static imports, `TODO`s,
 precise type names), D138 (DEALER's state persisted, dealer#109) and D139 (client access by model profile, dealer#62).
 
-**In review, not merged** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck`):
-- dealer#107 also gained `fd957ac`, a comment explaining why `place()` waits outside the lock, and `d94039c`, a
-  `TODO(#62)` at each place a client's allowed servers and profiles will apply.
+**dealer#107**, before it merged (§13.9), also gained `fd957ac`, a comment explaining why `place()` waits outside the
+lock, and `d94039c`, a `TODO(#62)` at each place a client's allowed servers and profiles will apply.
+
+**In review** (re-check with `gh pr list -R StrGm-AI-Ltd/dealer-deck`):
 - dealer#108 merged #107's latest commits (`5bbb032`), then added:
   - static imports (`8adb174`) and one stream operation per line (`1938a64`);
   - `TODO(#109)` and `TODO(#103)` (`396c16e`);

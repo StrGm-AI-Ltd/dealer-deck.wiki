@@ -40,9 +40,9 @@ DECK's former repo is archived, and its issues moved here.
 `main` has DECK model profiles, a snake_case DEALER API, and one module per DECK server, with an
 OpenAI-compatible server that can also front a local oMLX server. Every error has the documented error
 body, and the code's nullability is declared with JSpecify and checked by NullAway (Design §13.5–§13.7).
-Acquiring a lease is idempotent per session and profile (Design §13.8). In review: one lease per session,
-microtypes for the ids and names DECK and DEALER exchange, and states as enums in the APIs (Design §13.9), and configurable timeouts and limits
-(Design §13.10).
+Acquiring a lease is idempotent per session and profile (Design §13.8). A session holds one lease at a time, the ids
+and names DECK and DEALER exchange are microtypes, and states are enums in the APIs (Design §13.9). In review: DECK's
+lease store under one lock, configurable timeouts and limits, and code conventions (Design §13.10).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
