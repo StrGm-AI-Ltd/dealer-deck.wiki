@@ -1295,6 +1295,8 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D159 | 2026-11-28 / 34 | Coverage is checked automatically at three levels: JaCoCo in the build (each module at least 90% of lines and 80% of branches), Codecov on each pull request's new code in CI (90%, uploaded with OIDC), and PIT mutation testing on every module (80%); CI (GitHub Actions) runs the build, the functional tests and PIT as separate jobs | **operator** (chose the approach from research into today's standard; Codecov over SonarCloud, and PIT on every module rather than only critical logic, when asked) | §13.21 |
 | D160 | 2026-11-28 / 34 | The OpenAPI documents mark required every field the servers always send, and nullable those that may be null (dealer#113); the clients build and read the models without null checks or defaults | **operator** ("All of #113 now", chosen when asked) | §13.21 |
 | D161 | 2026-11-28 / 34 | Sessions stay in memory for now and move to a database later (dealer#109), but DEALER needs a reliable way to close abandoned sessions (dealer#99); and DEALER logs each request's usage whether or not the client asked for it, for metrics and possibly routing (dealer#114) | **operator** (the review of dealer#110; `TODO(#99)` and `TODO(#114)` in `069be21`) | §13.21 |
+| D162 | 2026-11-28 / 35 | `main` merges a pull request only when its latest commit has passed the four CI checks (the build with JaCoCo's gate, `codecov/patch`, PIT, the end-to-end tests) on a branch that's up to date with `main`; nobody can bypass them; a new push to a pull request cancels its previous CI run | **operator** ("update the GitHub rules so PR can be only merged if the last update it passed the PIT tests and test coverage"; the functional tests, the up-to-date rule and the cancelling asked for in turn) | §13.22 |
+| D163 | 2026-11-28 / 35 | An exception is never swallowed: every catch block translates it (with the caught one as its cause), recovers and logs it, retries the work, or restores an interrupt; never an empty catch block or a comment in place of handling; the narrowest type, with an expected outcome checked explicitly. A release or eviction DECK can't confirm is logged and retried until DECK confirms it, since DECK never expires a lease. ACE follows in agentic-coding-evaluation#744 | **operator** (the review of dealer#110: "We should never allow this"; log-and-retry, and every dealer-deck case in #110, chosen when asked) | §13.22 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2410,6 +2412,50 @@ thumb, and the three levels of coverage checks, for every future project as well
 - each commit up to `08dd6cc` builds on its own;
 - CI's first run on #110 (true at last check, 2026-11-28 15:51 UTC; re-check with `gh pr checks 110 -R StrGm-AI-Ltd/dealer-deck`):
   the build with its coverage gate, the end-to-end tests and `codecov/patch` pass; PIT was still running.
+
+## 13.22 Required checks, and exceptions never swallowed (thirty-fifth round, 2026-11-28)
+
+**Operator decisions:** D162 (required checks on `main`) and D163 (exceptions are never swallowed).
+
+**Required checks (D162):**
+- dealer-deck's `main` had no protection at all. A ruleset ("main: tests, coverage and mutation score") now requires the
+  build with JaCoCo's gate, `codecov/patch`, PIT and the end-to-end tests, on a branch that's up to date with `main`, with
+  no bypass list.
+- dealer#110 then needed `main` merged in (`4d9c012`, no file changes).
+- `210561c`: a new push to a pull request cancels its previous run, so an outdated run no longer holds a runner. Runs on
+  `main` are never cancelled.
+- **CI's first PIT run failed** on `210561c`: in PIT's slow first run on the runner, two `DealerClientTest` tests hit their
+  1-second timeouts. `b54f8e0` gives ordinary tests generous timeouts, and the timeout tests a warm-up before timing.
+  DEALER's PIT takes about 20 minutes there, which is now how long a pull request waits.
+
+**Exceptions never swallowed (D163):**
+- **The review comment:** `DeckRegistry`'s `releaseLease` and `evictLease` caught every exception, with only a comment, "the
+  lease may already be gone".
+- **What DECK does** (read from its code): it answers 404 only for an unknown lease, and ending an ended lease succeeds; no
+  DECK module has a scheduled task, so a lease ends only through a release or an eviction. Any other failure therefore left
+  the lease held on DECK after DEALER had forgotten it, with nothing logged.
+- **In review**, dealer#110 gained:
+  - `639194e`: a 404 is checked by its status; any other failure is logged with its cause and retried by
+    `DeckRegistry.retryLeaseEnds()`, on the refresh timer, until DECK confirms it. The profile refresh logs why a server
+    can't be reached, and when it's back.
+  - `9ba8faf`: a called-off queued request cancels its future (`cancel(false)`), so waiters catch the expected
+    `CancellationException`; an interrupt stays its exception's cause.
+  - `f5fb739`: rejected requests keep why as their cause; DEALER logs a DECK error body that isn't JSON; DECK keeps why a
+    provider's error body was unreadable; the dashboard says why a DECK server can't be reached.
+- **The sweep:** a scanner listed the catch blocks that are empty, never use the caught exception, or throw a new one without
+  it as the cause. dealer-deck had 14, all fixed in #110. ACE's `main` (95b3b1e) has 83 in its main code and 15 in its
+  tests, filed as agentic-coding-evaluation#744, on both ACE boards.
+- **Rules:** the code conventions gained §15.17 ("Exceptions are never swallowed").
+
+**Also:** `2638b3f`: six comments no longer cite an outside conventions file.
+
+**Checked (2026-11-28):**
+- every module passes its coverage gate and its mutation threshold (DEALER: 97.5% of lines, 93.9% of branches, a 96.9%
+  mutation score);
+- the new tests fail on the unfixed code, apart from two that cover unchanged behaviour (DECK's 404, and the cancellation);
+- each commit builds and passes its tests on its own;
+- CI on #110's head `f5fb739` (true at last check, 2026-11-28 16:57 UTC; re-check with
+  `gh pr checks 110 -R StrGm-AI-Ltd/dealer-deck`): all four checks were still running.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
