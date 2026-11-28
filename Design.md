@@ -1295,10 +1295,10 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D159 | 2026-11-28 / 34 | Coverage is checked automatically at three levels: JaCoCo in the build (each module at least 90% of lines and 80% of branches), Codecov on each pull request's new code in CI (90%, uploaded with OIDC), and PIT mutation testing on every module (80%); CI (GitHub Actions) runs the build, the functional tests and PIT as separate jobs | **operator** (chose the approach from research into today's standard; Codecov over SonarCloud, and PIT on every module rather than only critical logic, when asked) | §13.21 |
 | D160 | 2026-11-28 / 34 | The OpenAPI documents mark required every field the servers always send, and nullable those that may be null (dealer#113); the clients build and read the models without null checks or defaults | **operator** ("All of #113 now", chosen when asked) | §13.21 |
 | D161 | 2026-11-28 / 34 | Sessions stay in memory for now and move to a database later (dealer#109), but DEALER needs a reliable way to close abandoned sessions (dealer#99); and DEALER logs each request's usage whether or not the client asked for it, for metrics and possibly routing (dealer#114) | **operator** (the review of dealer#110; `TODO(#99)` and `TODO(#114)` in `069be21`) | §13.21 |
-| D162 | 2026-11-28 / 35 | `main` merges a pull request only when its latest commit has passed the four CI checks (the build with JaCoCo's gate, `codecov/patch`, PIT, the end-to-end tests) on a branch that's up to date with `main`; nobody can bypass them; a new push to a pull request cancels its previous CI run | **operator** ("update the GitHub rules so PR can be only merged if the last update it passed the PIT tests and test coverage"; the functional tests, the up-to-date rule and the cancelling asked for in turn) | §13.22 |
+| D162 | 2026-11-28 / 35 | `main` merges a pull request only when its latest commit has passed the four CI checks (the build with JaCoCo's gate, `codecov/patch`, PIT, the end-to-end tests) on a branch that's up to date with `main`; nobody can bypass them (amended in round 36: the repository admin role may bypass, §13.23); a new push to a pull request cancels its previous CI run | **operator** ("update the GitHub rules so PR can be only merged if the last update it passed the PIT tests and test coverage"; the functional tests, the up-to-date rule and the cancelling asked for in turn) | §13.22 |
 | D163 | 2026-11-28 / 35 | An exception is never swallowed: every catch block translates it (with the caught one as its cause), recovers and logs it, retries the work, or restores an interrupt; never an empty catch block or a comment in place of handling; the narrowest type, with an expected outcome checked explicitly. A release or eviction DECK can't confirm is logged and retried until DECK confirms it, since DECK never expires a lease. ACE follows in agentic-coding-evaluation#744 | **operator** (the review of dealer#110: "We should never allow this"; log-and-retry, and every dealer-deck case in #110, chosen when asked) | §13.22 |
 | D164 | 2026-11-28 / 36 | A lease DECK no longer has (DECK ended it, or lost it in a restart) costs the agent no failed request: DECK's `409 lease_inactive` or `404` for the lease, at the chat or the readiness check, or a lease reported `released` or `evicted`, makes DEALER drop the lease (only if the session still holds that one) and place the request again, once, before anything reaches the agent; a second loss is a `503`. A session's lease is then `lost` in the API (0.7.0), and the loss is logged once per lease | **operator** ("File this is an urgent bug … Let's fix this now"; `lost` chosen over reusing `released` when asked) | §13.23 |
-| D165 | 2026-11-28 / 36 | All StrGm AI code is licensed under the Prosperity Public License 3.0.0: free for noncommercial use, a thirty-day commercial trial per company, then a commercial license, as each README says; the licensor is Andrei Andriiuk. Versions published before the change keep the Apache License 2.0 their README offered. Every new StrGm AI project starts under it | **operator** (chose Prosperity over PolyForm Noncommercial for its trial; chose to be the licensor personally) | §13.23 |
+| D165 | 2026-11-28 / 36 | All StrGm AI code is licensed under the Prosperity Public License 3.0.0: free for noncommercial use, a thirty-day commercial trial per company, then a commercial license, as each README says; the licensor is Andrei Andriiuk. Versions published before the change keep the Apache License 2.0 their `LICENSE` files carried. Every new StrGm AI project starts under it | **operator** (chose Prosperity over PolyForm Noncommercial for its trial; chose to be the licensor personally) | §13.23 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2482,10 +2482,16 @@ with an agent retrying through it), `87f043d` (a PlantUML sequence diagram of `r
 (two assertions PIT showed missing). The two functional tests fail on `main`, with `409` and `404`.
 
 **The license (D165):** **dealer#121** adds `LICENSE.md` (Prosperity 3.0.0, verbatim from its `v3.0.0` tag) and
-rewrites the README's "License" section, which had said "Apache 2.0" since `8ced709` (2026-11-24): versions up to
-`725ca7a` keep it. agentic-coding-evaluation#745 does the same for ACE. The private template repository
-`StrGm-AI-Ltd/project-template` starts every new StrGm AI project with the license; the archived `deck` repository has
-none and stays read-only.
+rewrites the README's "License" section. dealer-deck had carried an Apache 2.0 `LICENSE` since its first commit
+(`0c6e6e1`, 2026-11-24), which #121 at first left beside `LICENSE.md`: `gh repo list` reported no license, and the search
+for license mentions excluded files named `LICENSE`. A follow-up removes it; versions up to `4641f4c` keep Apache 2.0.
+agentic-coding-evaluation#745 does the same for ACE. The private template repository `StrGm-AI-Ltd/project-template`
+starts every new StrGm AI project with the license. The archived `deck` repository is Apache 2.0 too (a `LICENSE` from
+its first commit), and stays as it is: read-only.
+
+**Merged** (2026-11-28): agentic-coding-evaluation#745 as `9a0c31f`, and dealer#121 as `4641f4c`, both force-merged at
+the operator's request. #121 merged before its PIT check finished: **D162 amended**, the repository admin role may now
+bypass dealer-deck's ruleset (`always`), at the operator's request.
 
 **Rules:** the code conventions gained §17 (StrGm AI code is licensed under Prosperity 3.0.0), and §11 now opens a pull
 request as soon as its commits are pushed, without waiting for checks, so review runs beside them.

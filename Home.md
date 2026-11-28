@@ -50,9 +50,9 @@ client class. It restores streaming, sends a failure mid-stream as an error even
 gone, and swallows no exception: a lease end DECK can't confirm is logged and retried. Every module is tested, with
 coverage and mutation gates, and `main` accepts a pull request only once CI's checks pass.
 
-In review (Design §13.23): a request on a lease DECK no longer has is placed again on a new lease, unnoticed by the
-agent (dealer#120), and DEALER + DECK move to the Prosperity Public License 3.0.0, free for noncommercial use with a
-thirty-day commercial trial (dealer#121).
+DEALER + DECK are licensed under the Prosperity Public License 3.0.0, free for noncommercial use with a thirty-day
+commercial trial (dealer#121, Design §13.23); earlier versions keep Apache 2.0. In review: a request on a lease DECK no
+longer has is placed again on a new lease, unnoticed by the agent (dealer#120).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
