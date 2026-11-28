@@ -10,5 +10,5 @@
 * The DEALER UI allows users to enable or disable selected models for individual users, users with a specific priority, or all users simultaneously.
 * The DEALER UI allows users to reorder model priorities for a group of users, individual users, or all users.
 * Dealer keeps the logs of all request and responses according to specifed log policy (e.g. for a specific amount of time). The policy could be assigned to the user individually or as part of a group.
-* [IMPORTANT] Introduce the concept of budgets (money, tokens, time, etc.) for decks and users.
+* [IMPORTANT] Introduce the concept of budgets (money, tokens, time, etc.) for decks, models, users and user groups.
 * DEALER retains logs of all requests and responses in accordance with a specified logging policy (e.g. a retention period). The policy can be assigned to individual users or inherited through group membership.
