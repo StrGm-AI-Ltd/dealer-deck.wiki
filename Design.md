@@ -2484,7 +2484,8 @@ with an agent retrying through it), `87f043d` (a PlantUML sequence diagram of `r
 **The license (D165):** **dealer#121** adds `LICENSE.md` (Prosperity 3.0.0, verbatim from its `v3.0.0` tag) and
 rewrites the README's "License" section. dealer-deck had carried an Apache 2.0 `LICENSE` since its first commit
 (`0c6e6e1`, 2026-11-24), which #121 at first left beside `LICENSE.md`: `gh repo list` reported no license, and the search
-for license mentions excluded files named `LICENSE`. A follow-up removes it; versions up to `4641f4c` keep Apache 2.0.
+for license mentions excluded files named `LICENSE`. dealer#122 (`364b7ad`) removed it, and dealer#123 (`c23e9b8`) corrected
+the README's history line; versions up to `4641f4c` keep Apache 2.0.
 agentic-coding-evaluation#745 does the same for ACE. The private template repository `StrGm-AI-Ltd/project-template`
 starts every new StrGm AI project with the license. The archived `deck` repository is Apache 2.0 too (a `LICENSE` from
 its first commit), and stays as it is: read-only.
