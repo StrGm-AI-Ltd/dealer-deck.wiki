@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D163, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D165, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -49,6 +49,10 @@ dealer#110, merged on 2026-11-28 (Design §13.12–§13.22), layers the services
 client class. It restores streaming, sends a failure mid-stream as an error event, frees the lease of a client that has
 gone, and swallows no exception: a lease end DECK can't confirm is logged and retried. Every module is tested, with
 coverage and mutation gates, and `main` accepts a pull request only once CI's checks pass.
+
+In review (Design §13.23): a request on a lease DECK no longer has is placed again on a new lease, unnoticed by the
+agent (dealer#120), and DEALER + DECK move to the Prosperity Public License 3.0.0, free for noncommercial use with a
+thirty-day commercial trial (dealer#121).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
