@@ -2408,7 +2408,7 @@ thumb, and the three levels of coverage checks, for every future project as well
 - the 20 functional tests pass; on `069be21`, 10 of them fail, each because of a bug fixed above;
 - the golden capture is unchanged, apart from the JSON's key order and the "unreachable: null" message;
 - each commit up to `08dd6cc` builds on its own;
-- CI's first run on #110 (true at last check, 2026-11-28 15:58 UTC; re-check with `gh pr checks 110 -R StrGm-AI-Ltd/dealer-deck`):
+- CI's first run on #110 (true at last check, 2026-11-28 15:51 UTC; re-check with `gh pr checks 110 -R StrGm-AI-Ltd/dealer-deck`):
   the build with its coverage gate, the end-to-end tests and `codecov/patch` pass; PIT was still running.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
