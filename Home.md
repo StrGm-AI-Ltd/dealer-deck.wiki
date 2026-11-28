@@ -41,13 +41,14 @@ DECK's former repo is archived, and its issues moved here.
 OpenAI-compatible server that can also front a local oMLX server. Every error has the documented error
 body, and the code's nullability is declared with JSpecify and checked by NullAway (Design §13.5–§13.7).
 Acquiring a lease is idempotent per session and profile (Design §13.8). A session holds one lease at a time, the ids
-and names DECK and DEALER exchange are microtypes, and states are enums in the APIs (Design §13.9). In review: DECK's
-lease store under one lock, configurable timeouts and limits, and code conventions (Design §13.10), with
-names that say what they hold and one shared null-handling method (Design §13.11). dealer#110 (Design §13.12–§13.21) layers the services,
-puts each remote service behind a client class, and, in its last round, restores streaming, sends a failure mid-stream as
-an error event, frees the lease of a client that has gone, and adds tests with coverage and mutation gates, and CI,
-whose checks `main` now requires (Design §13.22). It also stops swallowing exceptions: a lease end DECK can't confirm is
-logged and retried.
+and names DECK and DEALER exchange are microtypes, and states are enums in the APIs (Design §13.9). DECK's lease store
+is under one lock, timeouts and limits are configurable, and the code follows its conventions (Design §13.10), with
+names that say what they hold and one shared null-handling method (Design §13.11).
+
+dealer#110, merged on 2026-11-28 (Design §13.12–§13.22), layers the services and puts each remote service behind a
+client class. It restores streaming, sends a failure mid-stream as an error event, frees the lease of a client that has
+gone, and swallows no exception: a lease end DECK can't confirm is logged and retried. Every module is tested, with
+coverage and mutation gates, and `main` accepts a pull request only once CI's checks pass.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the

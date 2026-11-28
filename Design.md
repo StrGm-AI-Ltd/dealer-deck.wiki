@@ -2454,8 +2454,11 @@ thumb, and the three levels of coverage checks, for every future project as well
   mutation score);
 - the new tests fail on the unfixed code, apart from two that cover unchanged behaviour (DECK's 404, and the cancellation);
 - each commit builds and passes its tests on its own;
-- CI on #110's head `f5fb739` (true at last check, 2026-11-28 16:57 UTC; re-check with
-  `gh pr checks 110 -R StrGm-AI-Ltd/dealer-deck`): all four checks were still running.
+- CI on #110's head `f5fb739`: all four required checks passed, PIT included.
+
+**Merged** (2026-11-28 17:53 UTC): dealer#110, as merge commit `725ca7a` (parents `e5c5f5a` and `f5fb739`). It closed
+dealer#113, #115 and #116. The run on `main` uploads its first coverage report, which `codecov/project` compares pull
+requests with from now on.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
