@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-11-27.**
+> **Public edition of the design document, exported from the author's notes on 2026-11-28.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1290,6 +1290,11 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D154 | 2026-11-27 / 31 | A type named for an action or a role says what it's about: `RequestPlacement`, `LeaseAcquisition`, `ApiExceptionHandler`, `RefreshedMetrics`; and no two modules give one name to different concepts (DEALER's `ChatRelay`, not a second `ChatStream`). ACE follows in agentic-coding-evaluation#732 | **operator** (the review of dealer#110) | §13.18 |
 | D155 | 2026-11-27 / 32 | Every calculation that encodes a rule gets a method named for what it computes, on the object that owns the data or next to its only caller, and a formula used twice lives in one shared place: `TokenPrices.costUsd` (in `types`) prices tokens for DEALER's accounting and DECK's spend alike; `fitsContext`, `DISPATCH_ORDER`, `outranks`, a session's `idleTime`, `leaseAge` and `withinMinimumLease`, `leaseBudgetInUse`, `Json.estimatedTokens`. ACE follows in agentic-coding-evaluation#741 | **operator** (the review of dealer#110) | §13.19 |
 | D156 | 2026-11-27 / 33 | Services take and return domain models, never JSON trees: the controllers parse a chat request into a shared `ChatRequest` (in `types`), which keeps the request's JSON opaque, so unmodelled fields still pass through, beside the fields DEALER and DECK act on (`model`, `stream`, `includeUsage`, `maxTokens`, `promptChars`); the clients rewrite the JSON, and DECK's `ChatChunkWriter` writes the stub's chunks. ACE follows in agentic-coding-evaluation#742 | **operator** (the review of dealer#110; one shared record with the JSON kept, chosen when asked) | §13.20 |
+| D157 | 2026-11-28 / 34 | A chat completion streams as it's generated, and its failures stay visible: `spring.http.response.flush.enabled=true` restores the flushes Spring Framework 7.0.6 turned off; a failure before anything is sent is an error status, and after that an OpenAI-style error event (`data: {"error": {...}}`), with no `[DONE]`; while DECK is silent, DEALER writes `: keep-alive` comments, which send the `200` and tell DEALER when a client has gone, so its request ends and frees its lease | **operator** (the review of dealer#110: "The client should get an error, not 200 upon the mid-stream failure"; all fixed in #110; keep-alive comments chosen when asked) | §13.21 |
+| D158 | 2026-11-28 / 34 | No code ships without tests, following the Practical Test Pyramid: many unit tests, fewer integration tests (each application with its real server, WireMock for the services it calls), contract tests that check every response and client request against the OpenAPI documents, and a few functional tests of the whole system in Testcontainers, with WireMock for the provider and Toxiproxy for broken connections | **operator** ("Both DEALER and DECK functionality should be fully covered with unittest and the major functionality should be covered with functional and integration tests"; Testcontainers and WireMock chosen when asked) | §13.21 |
+| D159 | 2026-11-28 / 34 | Coverage is checked automatically at three levels: JaCoCo in the build (each module at least 90% of lines and 80% of branches), Codecov on each pull request's new code in CI (90%, uploaded with OIDC), and PIT mutation testing on every module (80%); CI (GitHub Actions) runs the build, the functional tests and PIT as separate jobs | **operator** (chose the approach from research into today's standard; Codecov over SonarCloud, and PIT on every module rather than only critical logic, when asked) | §13.21 |
+| D160 | 2026-11-28 / 34 | The OpenAPI documents mark required every field the servers always send, and nullable those that may be null (dealer#113); the clients build and read the models without null checks or defaults | **operator** ("All of #113 now", chosen when asked) | §13.21 |
+| D161 | 2026-11-28 / 34 | Sessions stay in memory for now and move to a database later (dealer#109), but DEALER needs a reliable way to close abandoned sessions (dealer#99); and DEALER logs each request's usage whether or not the client asked for it, for metrics and possibly routing (dealer#114) | **operator** (the review of dealer#110; `TODO(#99)` and `TODO(#114)` in `069be21`) | §13.21 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2093,7 +2098,7 @@ targeting `main` since dealer#108 merged, in five commits.
   `DeckApiMapper` maps.
 
 **DECK's reports became domain records** (the operator's choice), rather than staying generated models built by the
-servers. About 8 records mirror their schemas field by field, and CLAUDE.md §15.2 gained an exception for domain records.
+servers. About 8 records mirror their schemas field by field, and the code conventions' §15.2 gained an exception for domain records.
 DECK's call to its provider moved into a client adapter, `ProviderClient`, as DEALER's call to DECK lives in
 `DeckRegistry`.
 
@@ -2358,6 +2363,53 @@ pass through to the provider, the operator chose one shared `ChatRequest` record
 
 **Checked (2026-11-27):** every module builds with NullAway, and 54 unit tests pass (4 new for `ChatRequest`); the golden
 capture is unchanged after each commit; the full regression suite passes.
+
+## 13.21 Streaming, failures mid-stream, disconnects, and tests (thirty-fourth round, 2026-11-28)
+
+**Found by experiment** on #110's branch (Java 21.0.12, test ports):
+- **Nothing streamed (dealer#115):** since Spring Framework 7.0.6 (spring-projects/spring-framework#36385), a flush on a
+  `StreamingResponseBody`'s stream does nothing, so DEALER and DECK sent a completion only when it ended.
+- **A failure mid-stream looked like a complete answer (dealer#116):** the client got `200`, the events so far and a clean
+  end; only the missing `[DONE]` gave it away.
+- **A client that left kept its lease:** DEALER wrote nothing until DECK's next event, so nothing noticed it had gone.
+- **Pinning (dealer#112, commented):** a short run with `-Djdk.tracePinnedThreads=full` logged 8 pinning traces, every one a
+  DECK call under the scheduler's lock.
+
+**Operator decisions:** D157 (streaming and visible failures, fixed in #110, with keep-alive comments chosen when asked),
+D158 (no code without tests, by the Practical Test Pyramid), D159 (coverage checked by JaCoCo, Codecov and PIT, with CI),
+D160 (all of dealer#113 in #110) and D161 (sessions closed reliably later; usage logged for every request).
+
+**In review** (re-check with `gh pr view 110 -R StrGm-AI-Ltd/dealer-deck`): dealer#110 gained `069be21` (the `TODO(#99)` and
+`TODO(#114)`) and nine commits:
+- `2a8e676`: `spring.properties` restores the flushes (#115).
+- `3a8aebc`: error events once a stream has started, keep-alive comments and disconnects (#116). DEALER's `ChatRelay` reads
+  DECK on a virtual thread and writes each event as it arrives; the exception handlers drop a failed stream's headers; an
+  empty body is a stream that ended early. The documents are at 0.6.0.
+- `b91be36`: required and nullable fields (#113). The contract tests found one more: `server_type`'s enum didn't list
+  null, so `NullableServerType` is a schema of its own, mapped to the `ServerType` enum. The JSON's keys now follow the
+  generated models' field order.
+- `eedb948`: every operation documents its `500`.
+- `08dd6cc`: a refused provider connection is named, not "null".
+- `1b8f1a3`: unit, integration and contract tests for every module (`ApiContract`, in `api`'s test fixtures, with
+  Atlassian's swagger-request-validator), JaCoCo's gate and PIT.
+- `f569d35`: 20 functional tests (`./gradlew functionalTest`).
+- `f5b0d8d`: CI, with Codecov.
+- `63fc13a`: `TODO(#117)`.
+
+**Filed:** dealer#114, #115, #116 and #117 (the DEALER UI's refresh timer isn't stopped when its view is detached), on the
+board; agentic-coding-evaluation#743 (tests, JaCoCo, Codecov, PIT and CI for ACE), on both ACE boards.
+
+**Rules:** the code conventions gained §15.16 ("Tests: no code ships without them"): the pyramid and its two rules of
+thumb, and the three levels of coverage checks, for every future project as well.
+
+**Checked (2026-11-28):**
+- every module passes its coverage gate (lines 97.4–100%, branches 93.2–100%) and its mutation threshold (scores
+  95.7–100%);
+- the 20 functional tests pass; on `069be21`, 10 of them fail, each because of a bug fixed above;
+- the golden capture is unchanged, apart from the JSON's key order and the "unreachable: null" message;
+- each commit up to `08dd6cc` builds on its own;
+- CI's first run on #110 (true at last check, 2026-11-28 15:58 UTC; re-check with `gh pr checks 110 -R StrGm-AI-Ltd/dealer-deck`):
+  the build with its coverage gate, the end-to-end tests and `codecov/patch` pass; PIT was still running.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
