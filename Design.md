@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-11-28.**
+> **Public edition of the design document, exported from the author's notes on 2026-11-30.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1299,6 +1299,9 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D163 | 2026-11-28 / 35 | An exception is never swallowed: every catch block translates it (with the caught one as its cause), recovers and logs it, retries the work, or restores an interrupt; never an empty catch block or a comment in place of handling; the narrowest type, with an expected outcome checked explicitly. A release or eviction DECK can't confirm is logged and retried until DECK confirms it, since DECK never expires a lease. ACE follows in agentic-coding-evaluation#744 | **operator** (the review of dealer#110: "We should never allow this"; log-and-retry, and every dealer-deck case in #110, chosen when asked) | §13.22 |
 | D164 | 2026-11-28 / 36 | A lease DECK no longer has (DECK ended it, or lost it in a restart) costs the agent no failed request: DECK's `409 lease_inactive` or `404` for the lease, at the chat or the readiness check, or a lease reported `released` or `evicted`, makes DEALER drop the lease (only if the session still holds that one) and place the request again, once, before anything reaches the agent; a second loss is a `503`. A session's lease is then `lost` in the API (0.7.0), and the loss is logged once per lease | **operator** ("File this is an urgent bug … Let's fix this now"; `lost` chosen over reusing `released` when asked) | §13.23 |
 | D165 | 2026-11-28 / 36 | All StrGm AI code is licensed under the Prosperity Public License 3.0.0: free for noncommercial use, a thirty-day commercial trial per company, then a commercial license, as each README says; the licensor is Andrei Andriiuk. Versions published before the change keep the Apache License 2.0 their `LICENSE` files carried. Every new StrGm AI project starts under it | **operator** (chose Prosperity over PolyForm Noncommercial for its trial; chose to be the licensor personally) | §13.23 |
+| D166 | 2026-11-29 / 37 | Code conventions from dealer#120's review: `Instant.now()` is statically imported as `now()`, for `Instant` only (another class's `now()` keeps its class, and a file with a `now()` of its own keeps `Instant.now()`); a method, constructor or record declaration over 100 characters on one line puts each parameter on a line of its own, with the closing parenthesis and the opening brace on a line of their own; and a name says what it holds (`requestPlacement`, not `placement`; `placeRequest`, an overload, not `place`) | **operator** (review of #120: "`now()` is self-explanatory"; chose `Instant` only, and constructors and record headers as well as methods, when asked) | §13.24 |
+| D167 | 2026-11-30 / 38 | DEALER's database is PostgreSQL, migrated by Flyway at startup and read through jOOQ (dealer#126). jOOQ's classes are generated in the build from a real PostgreSQL in a container that Flyway migrates, into `build/`, never committed; the first migration creates only a `dealer` schema; one PostgreSQL image tag is pinned for the code generation, the tests and `compose.yaml` (`postgres:18.7`). It's the database #15, #62 and #109 assumed, and settles #109's store | **operator** (chose PostgreSQL, Flyway and jOOQ, with boilerplate only and no tables; agreed to each of #126's proposals) | §13.25 |
+| D168 | 2026-11-30 / 38 | Database access is a layer of its own: only the `repository` package uses jOOQ, services get domain records from it and never jOOQ's types, and an ArchUnit test fails the build otherwise; repositories are tested against a real database, never a mock or an in-memory stand-in (the code conventions' §15.19) | **operator** (asked for database access to be kept apart from the business logic, in packages of its own, and for the database layer to be tested against a real database) | §13.25 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2503,6 +2506,77 @@ request as soon as its commits are pushed, without waiting for checks, so review
 - CI on #120 (true at last check, 21:31 UTC; re-check with `gh pr checks 120 -R StrGm-AI-Ltd/dealer-deck`): all four
   required checks pass;
 - each license file's body is identical to the license's `v3.0.0` text.
+
+## 13.24 Names, static imports and long declarations: #120's review (thirty-seventh round, 2026-11-29)
+
+**The review of dealer#120** left four comments, each fixed in a commit of its own, with an `Agent:` reply in its thread:
+- `a7defe3`: every name holding a `RequestPlacement` says so (`requestPlacement`): 7 names, 139 uses. `onPlacement`
+  became `targetRequestPlacement`, because `requestPlacement` would have shadowed the field;
+- `587bf61`: the scheduler's private `place` became `placeRequest`, an overload of the public one;
+- `2374078`: `Instant.now()` statically imported, 42 calls, with 21 test calls of methods the conventions already
+  imported;
+- `552b0e5`: 152 declarations over 100 characters, in 75 files, put one parameter per line. A check proved the commit
+  changes nothing but whitespace.
+
+Asked in the session, `1c71c3d` says `LeaseRequest`'s placement is cancelled, not failed, when its request's thread
+gives up, and `3bab321` says why `readDeck`'s two interrupt catches restore a flag nothing reads: the thread ends, and
+code added later can't lose the interrupt.
+
+**Operator decisions:** D166.
+
+**Rules:** the code conventions' §15.10 imports `now()` statically for `Instant`, and the new §15.18 formats long
+declarations.
+
+**ACE:** agentic-coding-evaluation#746 (416 long declarations) and #747 (40 `Instant.now()` calls), both done in #748,
+merged as `b9db01b` (2026-11-30).
+
+**Merged:** dealer#120 as `ed9294f` (2026-11-30, 00:06 UTC), closing #118 and #119, with all four required checks
+passing, PIT included.
+
+## 13.25 DEALER's database, and the logins between DEALER and DECK (thirty-eighth round, 2026-11-30)
+
+**The backlog, checked:** persistence has an issue per service, dealer#109 for DEALER's scheduler state and dealer#103
+for DECK's leases, but DEALER's database had none: #15, #62 and #109 each assumed one. Part of #103's "Why" is out of
+date since #120: DEALER no longer reuses a lost lease (D164). The rest of its case stands.
+
+**Filed** (on board 4):
+- **dealer#124** (v1, priority: must): DEALER's DECK credentials, each server's key and the provider credential, come
+  from environment variables read once at startup, with working fallback keys committed in `application.yml`. Store
+  them outside the configuration, and rotate them without a restart, with DECK accepting the old and the new key for a
+  while;
+- **dealer#125** (v2): per-client DECK logins. Every client reaches a DECK server and its provider under DEALER's one
+  login, so all their usage lands on one provider account. *Proposed:* a client's provider credential lives in DECK,
+  next to #36's;
+- **dealer#126** (v1, priority: must): DEALER's database layer.
+
+**Operator decisions:** D167 (PostgreSQL, Flyway and jOOQ, and how) and D168 (database access in a layer of its own,
+and its tests).
+
+**In review** (re-check with `gh pr view 127 -R StrGm-AI-Ltd/dealer-deck`): **dealer#127** (`35a4c91`) fixes #126:
+- DEALER connects through `DEALER_DB_URL`, `DEALER_DB_USERNAME` and `DEALER_DB_PASSWORD`, which has no default.
+  `V1__create_schema.sql` creates the `dealer` schema, `IF NOT EXISTS` because the code generation's Flyway creates it
+  first. Flyway's history stays in `public`;
+- the `dev.monosoul.jooq-docker` plugin (9.0.12) generates jOOQ's classes into `build/generated-jooq`
+  (`ai.strgm.dealer.jooq`) before `compileJava`, with Spring Boot's jOOQ 3.21.7, Flyway 12.4.0 and driver 42.7.13. An
+  empty schema generates nothing; a throwaway table became compiled classes in the same build;
+- `repository` (`@NullMarked`) is the only package allowed to use jOOQ, enforced by `DatabaseAccessTest` over
+  ArchUnit's core library: ArchUnit 1.5.1's JUnit 5 engine is built on JUnit Platform 1.14, and on Spring Boot 4's
+  JUnit 6 no test ran at all;
+- the tests run on `postgres:18.7`, since PostgreSQL 19.0 (2026-11-19) is less than two weeks old: `TestDatabase` (one
+  container for the run, migrated, a `DSLContext` with no Spring context, and `reset()`), `TestDatabaseConfiguration`
+  (`@ServiceConnection`, not stopped when a context closes), and a PostgreSQL container in the functional tests. PIT's
+  JVMs get the image too, which its first run lacked;
+- `compose.yaml` and `demo.sh` start the database for local runs. DEALER now needs Docker to build, and its database to
+  start.
+
+**Rules:** the code conventions' new §15.19 (database access, a layer of its own; repositories tested against a real
+database), and `repository` in §15.12's packages.
+
+**ACE:** agentic-coding-evaluation#750 moves the jOOQ code of 6 main classes behind repositories.
+
+**Checked (2026-11-30)** on #127's branch: `./gradlew build` (299 tests and every coverage gate; DEALER at 98.1% of
+lines and 94.8% of branches), `./gradlew functionalTest` (22 tests), and the boot jar against `compose.yaml`'s
+database, without one, and with a wrong password. PIT on DEALER was still running.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 

@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D165, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D168, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -51,8 +51,11 @@ gone, and swallows no exception: a lease end DECK can't confirm is logged and re
 coverage and mutation gates, and `main` accepts a pull request only once CI's checks pass.
 
 DEALER + DECK are licensed under the Prosperity Public License 3.0.0, free for noncommercial use with a thirty-day
-commercial trial (dealer#121, Design §13.23); earlier versions keep Apache 2.0. In review: a request on a lease DECK no
-longer has is placed again on a new lease, unnoticed by the agent (dealer#120).
+commercial trial (dealer#121, Design §13.23); earlier versions keep Apache 2.0. A request on a lease DECK no longer has
+is placed again on a new lease, unnoticed by the agent (dealer#120, merged on 2026-11-30, Design §13.23–§13.24).
+
+In review: DEALER's database layer, PostgreSQL migrated by Flyway at startup and read through jOOQ in its own
+`repository` package, with no tables yet (dealer#127, Design §13.25).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
