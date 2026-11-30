@@ -12,3 +12,5 @@
 * Dealer keeps the logs of all request and responses according to specifed log policy (e.g. for a specific amount of time). The policy could be assigned to the user individually or as part of a group.
 * [IMPORTANT] Introduce the concept of budgets (money, tokens, time, etc.) for decks, models, users and user groups.
 * DEALER retains logs of all requests and responses in accordance with a specified logging policy (e.g. a retention period). The policy can be assigned to individual users or inherited through group membership.
+* An agent that helps configure DEALER and DECK for a specific organisation based on its use cases, examples, and other requirements.
+* A publicly available demo environment with stub DECKs for external services and real (albeit budget-limited) access to local DECKs. The demo should demonstrate all features, including agent-assisted configuration.
