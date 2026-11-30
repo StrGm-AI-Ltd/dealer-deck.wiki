@@ -54,8 +54,8 @@ DEALER + DECK are licensed under the Prosperity Public License 3.0.0, free for n
 commercial trial (dealer#121, Design §13.23); earlier versions keep Apache 2.0. A request on a lease DECK no longer has
 is placed again on a new lease, unnoticed by the agent (dealer#120, merged on 2026-11-30, Design §13.23–§13.24).
 
-In review: DEALER's database layer, PostgreSQL migrated by Flyway at startup and read through jOOQ in its own
-`repository` package, with no tables yet (dealer#127, Design §13.25).
+DEALER has its database layer: PostgreSQL, migrated by Flyway at startup and read through jOOQ in its own
+`repository` package, with no tables yet (dealer#127, merged on 2026-11-30, Design §13.25).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the

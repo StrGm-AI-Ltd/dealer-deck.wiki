@@ -2552,7 +2552,7 @@ date since #120: DEALER no longer reuses a lost lease (D164). The rest of its ca
 **Operator decisions:** D167 (PostgreSQL, Flyway and jOOQ, and how) and D168 (database access in a layer of its own,
 and its tests).
 
-**In review** (re-check with `gh pr view 127 -R StrGm-AI-Ltd/dealer-deck`): **dealer#127** (`35a4c91`) fixes #126:
+**Merged** (2026-11-30, 02:08 UTC): **dealer#127** as `84d68da` (the commit `35a4c91`), closing #126:
 - DEALER connects through `DEALER_DB_URL`, `DEALER_DB_USERNAME` and `DEALER_DB_PASSWORD`, which has no default.
   `V1__create_schema.sql` creates the `dealer` schema, `IF NOT EXISTS` because the code generation's Flyway creates it
   first. Flyway's history stays in `public`;
@@ -2576,7 +2576,9 @@ database), and `repository` in §15.12's packages.
 
 **Checked (2026-11-30)** on #127's branch: `./gradlew build` (299 tests and every coverage gate; DEALER at 98.1% of
 lines and 94.8% of branches), `./gradlew functionalTest` (22 tests), and the boot jar against `compose.yaml`'s
-database, without one, and with a wrong password. PIT on DEALER was still running.
+database, without one, and with a wrong password. PIT on DEALER: a 96.2% mutation score (319 mutants: 229 killed,
+78 timed out, 8 survived, 4 not covered) in 17 min 33 s, the first run having failed until PIT's JVMs got the image.
+CI's four required checks passed, its PIT job in 25 min 25 s.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
