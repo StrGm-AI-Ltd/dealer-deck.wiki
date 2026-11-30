@@ -1305,6 +1305,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D169 | 2026-11-30 / 39 | PIT reuses each mutant's result while its class and the tests that cover it are unchanged, through PIT's incremental analysis (`enableDefaultIncrementalAnalysis`, with `org.pitest:pitest-history-plugin`, a plugin of its own since PIT 1.23), and CI keeps that history between runs in its cache (dealer#130) | **operator** (asked to speed PIT up, then to configure the analysis and measure it, and to look for a free community solution when it failed) | §13.26 |
 | D170 | 2026-11-30 / 39 | A test whose request a mutant can leave waiting forever ends it itself: a class-level `@Timeout` under PIT's own, waits shorter than that timeout, and an executor that interrupts the requests still waiting, so PIT kills such a mutant instead of timing it out and starting a new JVM (dealer#132); waits poll every 5 ms, not Awaitility's default 100 ms, and a mutant that survives gets the test it shows is missing (dealer#138) | **operator** (asked to investigate the scheduler's slow mutants and to make PIT faster on `Scheduler`) | §13.26 |
 | D171 | 2026-11-30 / 39 | DEALER's clients live in its database (dealer#128): a `clients` table (DEALER's principals stay "clients", agents and people alike, D41); each API key kept only as its SHA-256 hash; the clients `application.yml` lists imported at startup, a client the table has already left as it is; and a client management API, `/admin/clients`. *Proposed in #129, open to the operator's review:* the API's own admin key (`DEALER_ADMIN_KEY`, no default; a client's key or the metrics key gets `403`), a key shown only when issued and replaced with `POST /admin/clients/{name}/api-key`, no `DELETE` (a client is disabled), client names of 1 to 64 lowercase letters, digits and hyphens | **operator** (chose a clients table, the management API, SHA-256 and the import at startup) | §13.26 |
+| D172 | 2026-11-30 / 39 | Every project starts with its domain model, before the API definition, the database schema and any code: a document in the repository (`docs/domain-model.md`) with the ubiquitous language, the entities and value objects, their relationships in a diagram, the aggregates and their invariants, and which service owns each entity; a feature that adds or changes a concept changes the model first (the code conventions' §15.20). DEALER + DECK gets one before #128 goes on, so #129 waits for it, and D171 may change with it | **operator** (put #129 aside: "I think we got ahead of ourselves with it. We need to build the domain model first"; asked for the rule in the code conventions) | §13.26 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2615,9 +2616,10 @@ CI's four required checks passed, its PIT job in 25 min 25 s.
   The mutants that time out outside `Scheduler`, 9 to 12 per run, are killed by DEALER's Spring integration tests near
   PIT's timeout, and vary between runs.
 
-**dealer#128, DEALER's clients in its database (D171), in review:** draft PR #129, committed step by step so the
-operator can answer with review comments; on hold at the operator's request, with CI's four checks passing at
-`717fe37`.
+**dealer#128, DEALER's clients in its database (D171), on hold:** draft PR #129, committed step by step so the
+operator can answer with review comments, with CI's four checks passing at `717fe37`. The operator then put it aside
+until DEALER + DECK has a domain model (D172): it had defined the `clients` table, its API and its records from one
+issue, before the domain was modelled as a whole.
 - The contract first (`3810730`): dealer.yaml 0.8.0 adds the client management API, and common.yaml 0.6.0 bounds
   `ClientName`. Then `ClientName`'s limits (`519711d`), `ClientConfig` becoming the domain record `Client` (`3bac0ce`),
   the `clients` table (V2), its repository and domain records (`3ff3eda`), logins from the database and the import at

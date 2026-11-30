@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D171, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D172, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -59,7 +59,8 @@ DEALER has its database layer: PostgreSQL, migrated by Flyway at startup and rea
 
 PIT reuses each mutant's result between runs, and DEALER's tests end what a mutant leaves waiting, so a cold PIT run on
 DEALER takes about 3 minutes instead of 17.5 (dealer#131, #133 and #140, Design §13.26). DEALER's clients moving into its
-database, with a management API, are in review (dealer#129, Design §13.26).
+database, with a management API (dealer#129), are on hold until DEALER + DECK has a domain model, which every project
+now starts with (Design §13.26).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
