@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D168, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D171, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -56,6 +56,10 @@ is placed again on a new lease, unnoticed by the agent (dealer#120, merged on 20
 
 DEALER has its database layer: PostgreSQL, migrated by Flyway at startup and read through jOOQ in its own
 `repository` package, with no tables yet (dealer#127, merged on 2026-11-30, Design §13.25).
+
+PIT reuses each mutant's result between runs, and DEALER's tests end what a mutant leaves waiting, so a cold PIT run on
+DEALER takes about 3 minutes instead of 17.5 (dealer#131, #133 and #140, Design §13.26). DEALER's clients moving into its
+database, with a management API, are in review (dealer#129, Design §13.26).
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the

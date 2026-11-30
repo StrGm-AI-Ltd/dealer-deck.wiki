@@ -1302,6 +1302,9 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D166 | 2026-11-29 / 37 | Code conventions from dealer#120's review: `Instant.now()` is statically imported as `now()`, for `Instant` only (another class's `now()` keeps its class, and a file with a `now()` of its own keeps `Instant.now()`); a method, constructor or record declaration over 100 characters on one line puts each parameter on a line of its own, with the closing parenthesis and the opening brace on a line of their own; and a name says what it holds (`requestPlacement`, not `placement`; `placeRequest`, an overload, not `place`) | **operator** (review of #120: "`now()` is self-explanatory"; chose `Instant` only, and constructors and record headers as well as methods, when asked) | §13.24 |
 | D167 | 2026-11-30 / 38 | DEALER's database is PostgreSQL, migrated by Flyway at startup and read through jOOQ (dealer#126). jOOQ's classes are generated in the build from a real PostgreSQL in a container that Flyway migrates, into `build/`, never committed; the first migration creates only a `dealer` schema; one PostgreSQL image tag is pinned for the code generation, the tests and `compose.yaml` (`postgres:18.7`). It's the database #15, #62 and #109 assumed, and settles #109's store | **operator** (chose PostgreSQL, Flyway and jOOQ, with boilerplate only and no tables; agreed to each of #126's proposals) | §13.25 |
 | D168 | 2026-11-30 / 38 | Database access is a layer of its own: only the `repository` package uses jOOQ, services get domain records from it and never jOOQ's types, and an ArchUnit test fails the build otherwise; repositories are tested against a real database, never a mock or an in-memory stand-in (the code conventions' §15.19) | **operator** (asked for database access to be kept apart from the business logic, in packages of its own, and for the database layer to be tested against a real database) | §13.25 |
+| D169 | 2026-11-30 / 39 | PIT reuses each mutant's result while its class and the tests that cover it are unchanged, through PIT's incremental analysis (`enableDefaultIncrementalAnalysis`, with `org.pitest:pitest-history-plugin`, a plugin of its own since PIT 1.23), and CI keeps that history between runs in its cache (dealer#130) | **operator** (asked to speed PIT up, then to configure the analysis and measure it, and to look for a free community solution when it failed) | §13.26 |
+| D170 | 2026-11-30 / 39 | A test whose request a mutant can leave waiting forever ends it itself: a class-level `@Timeout` under PIT's own, waits shorter than that timeout, and an executor that interrupts the requests still waiting, so PIT kills such a mutant instead of timing it out and starting a new JVM (dealer#132); waits poll every 5 ms, not Awaitility's default 100 ms, and a mutant that survives gets the test it shows is missing (dealer#138) | **operator** (asked to investigate the scheduler's slow mutants and to make PIT faster on `Scheduler`) | §13.26 |
+| D171 | 2026-11-30 / 39 | DEALER's clients live in its database (dealer#128): a `clients` table (DEALER's principals stay "clients", agents and people alike, D41); each API key kept only as its SHA-256 hash; the clients `application.yml` lists imported at startup, a client the table has already left as it is; and a client management API, `/admin/clients`. *Proposed in #129, open to the operator's review:* the API's own admin key (`DEALER_ADMIN_KEY`, no default; a client's key or the metrics key gets `403`), a key shown only when issued and replaced with `POST /admin/clients/{name}/api-key`, no `DELETE` (a client is disabled), client names of 1 to 64 lowercase letters, digits and hyphens | **operator** (chose a clients table, the management API, SHA-256 and the import at startup) | §13.26 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2564,7 +2567,7 @@ and its tests).
   JUnit 6 no test ran at all;
 - the tests run on `postgres:18.7`, since PostgreSQL 19.0 (2026-11-19) is less than two weeks old: `TestDatabase` (one
   container for the run, migrated, a `DSLContext` with no Spring context, and `reset()`), `TestDatabaseConfiguration`
-  (`@ServiceConnection`, not stopped when a context closes), and a PostgreSQL container in the functional tests. PIT's
+  (`@ServiceConnection`, not stopped when a context closes: wrong, as #134 found in round 39, §13.26), and a PostgreSQL container in the functional tests. PIT's
   JVMs get the image too, which its first run lacked;
 - `compose.yaml` and `demo.sh` start the database for local runs. DEALER now needs Docker to build, and its database to
   start.
@@ -2579,6 +2582,69 @@ lines and 94.8% of branches), `./gradlew functionalTest` (22 tests), and the boo
 database, without one, and with a wrong password. PIT on DEALER: a 96.2% mutation score (319 mutants: 229 killed,
 78 timed out, 8 survived, 4 not covered) in 17 min 33 s, the first run having failed until PIT's JVMs got the image.
 CI's four required checks passed, its PIT job in 25 min 25 s.
+
+## 13.26 PIT's speed, DEALER's clients in its database, and the scheduler's names (thirty-ninth round, 2026-11-30)
+
+**PIT took too long:** 17.5 min for DEALER locally, 22 to 30 min for CI's job, rerunning every mutant every time.
+- **dealer#130** (merged as #131, `6f50305`): PIT's incremental analysis, D169. PIT 1.23 moved it into a plugin of its
+  own, so `enableDefaultIncrementalAnalysis` alone failed; `org.pitest:pitest-history-plugin` (0.0.1, by PIT's author)
+  is free. CI restores and saves `build/pitHistory.txt` per branch in its cache. A rerun with nothing changed takes
+  17 to 18 s, and one after a small change 21 s.
+- **dealer#132** (merged as #133, `6934ca1`): 67 of 153 of `Scheduler`'s and `ChatRelay`'s mutants timed out, each
+  costing PIT's timeout (1.25 times the test's time, plus 4 s) and a new JVM. `SchedulerTest` and `ChatRelayTest` now
+  end what a mutant leaves waiting (D170): `@Timeout(3)`, waits of 2 s, and an `InterruptingExecutor`, since JUnit's
+  timeout interrupts once, Awaitility can swallow that interrupt, and an `ExecutorService`'s `close()` waits for its
+  tasks. DEALER's cold run fell to about 4 min.
+- **dealer#138** (merged as #140, `ee902d8`): `Scheduler` still set the run's length, since PIT mutates class by
+  class: its 111 mutants run one after another in one minion. Timed per mutant from PIT's verbose log, its 3 min 50 s
+  went on 7 survivors (74 s: each ran every covering test, the Spring integration tests among them) and on
+  `SchedulerTest`'s waits, each at least Awaitility's 100 ms poll interval (a killed mutant paid for every faster test
+  before its killer, 1.5 s each). The waits now poll every 5 ms (the class takes 1.4 s, not 3.5 s), and new tests check
+  the dispatch order (client priority, then arrival), the tick's dispatch, and that a reservation ends only with its own
+  request and holds back profiles on its own server only. One mutant stays timed out on purpose: without `dequeue` in
+  `cancel`, the next request in the session spins on a cancelled future, which no interrupt stops. Measured locally,
+  `main` against the branch:
+
+  | PIT on DEALER | Before | After |
+  |---|---|---|
+  | Cold (two runs each) | 246 s, 267 s | 172 s, 181 s |
+  | After a change to `Scheduler` | 209 s | 144 s |
+  | `Scheduler`: survived, not covered, timed out | 7, 2, 1 | 0, 1, 1 |
+  | DEALER's mutation score | 96.2%, 96.6% | 98.7% |
+
+  The mutants that time out outside `Scheduler`, 9 to 12 per run, are killed by DEALER's Spring integration tests near
+  PIT's timeout, and vary between runs.
+
+**dealer#128, DEALER's clients in its database (D171), in review:** draft PR #129, committed step by step so the
+operator can answer with review comments; on hold at the operator's request, with CI's four checks passing at
+`717fe37`.
+- The contract first (`3810730`): dealer.yaml 0.8.0 adds the client management API, and common.yaml 0.6.0 bounds
+  `ClientName`. Then `ClientName`'s limits (`519711d`), `ClientConfig` becoming the domain record `Client` (`3bac0ce`),
+  the `clients` table (V2), its repository and domain records (`3ff3eda`), logins from the database and the import at
+  startup (`e01a882`), a 400 that names a body field its microtype refuses (`94bd71d`), the management API behind the
+  admin key (`dbe5d50`), an end-to-end test of a client created, chatting and disabled (`421b612`), and the README
+  (`717fe37`).
+- **Three bugs found on the way, each filed and fixed in #129:**
+  - **dealer#134** (`68500c5`): Spring Boot's `TestcontainersLifecycleBeanPostProcessor` stops a container bean when
+    its context closes, whatever its destroy method, so the database tests after `DealerIntegrationTest` failed.
+    `TestDatabaseConfiguration` now gives Spring the shared container's `JdbcConnectionDetails` instead. This corrects
+    §13.25, which said the container wasn't stopped.
+  - **dealer#135** (`92ba7ea`): Hibernate Validator reached DEALER only through springdoc, which the tests' classpath
+    leaves out, so the jar ran Bean Validation and the tests didn't. The management API's `ClientName` path parameter
+    answered `500` in the jar only (HV000030). DEALER declares `spring-boot-starter-validation`, and a value extractor
+    lets Bean Validation check a `ClientName` by its text.
+  - **dealer#136** (`70d61a0`): DEALER didn't start a second time on a database it had migrated. It logs in as
+    `dealer`, PostgreSQL's search path is `"$user", public`, and once V1 has created the `dealer` schema a connection
+    is in it, so Flyway looked for its history there. Flyway's default schema is now `public`, and the database tests
+    log in as `dealer`, as DEALER does.
+
+**dealer#137** (merged as #139, `8b3282e`): `Session.queue`, `dequeue` and `pendingLeaseRequest` became
+`queueLeaseRequest`, `forgetQueuedLeaseRequest` and `queuedLeaseRequest`, a name that says what it acts on, in the API's
+word (the code conventions' §15.3, whose example now says `queuedLeaseRequest`). `evictPending` stays, the API's
+`evict_pending`.
+
+**dealer#103's "Why"** is brought up to date: since #120, DEALER places a lost lease's request again on a new lease
+(D164); the lease itself is still lost in a DECK restart.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
