@@ -25,13 +25,13 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D172, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D185, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
 - [Issues](https://github.com/StrGm-AI-Ltd/dealer-deck/issues), labelled by module (`module: api`,
-  `module: dealer`, `module: deck`, `module: dealer-ui`) and grouped into the milestones `v0.5`, `v1` and
-  `v2`
+  `module: dealer`, `module: deck`, `module: dealer-ui`) and grouped into the milestones `v0.5`, `v1`, `v2` and
+  `v3`
 - [Project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) with Release, Priority and Estimate
   fields
 
@@ -61,6 +61,11 @@ PIT reuses each mutant's result between runs, and DEALER's tests end what a muta
 DEALER takes about 3 minutes instead of 17.5 (dealer#131, #133 and #140, Design §13.26). DEALER's clients moving into its
 database, with a management API (dealer#129), are on hold until DEALER + DECK has a domain model, which every project
 now starts with (Design §13.26).
+
+The domain model is under review with the operator. Settled so far (Design §13.27): clients, logins, groups and
+provider accounts; multi-tenancy, where a tenant is an organisation; access policies made of grants; and budget
+policies made of limits, with a ceiling per tenant and caps below it. Everything fails closed. DECK servers, models,
+profiles, sessions and leases come next.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
