@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D185, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D193, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -64,8 +64,12 @@ now starts with (Design §13.26).
 
 The domain model is under review with the operator. Settled so far (Design §13.27): clients, logins, groups and
 provider accounts; multi-tenancy, where a tenant is an organisation; access policies made of grants; and budget
-policies made of limits, with a ceiling per tenant and caps below it. Everything fails closed. DECK servers, models,
-profiles, sessions and leases come next.
+policies made of limits, with a ceiling per tenant and caps below it. Everything fails closed. Sessions are settled
+too (Design §13.28): a session id is optional, and DEALER finds a session without one by a fingerprint of its last
+prompt and answer, so its requests keep going to the DECK server that holds its prefix cache; subagents get sessions of
+their own, recognised by their agents' markers or by their parent's handover, with policies from a designated agent.
+DEALER is to serve Anthropic Messages and OpenAI Responses as well as Chat Completions (dealer#147). DECK servers,
+models, profiles and leases come next.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the

@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-02.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-03.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -26,7 +26,7 @@
 > over twelve rounds on 2026-11-23/24:
 > - the second round settled §7's decisions 1–3 and made multi-user authentication a day-one requirement;
 > - the third round defined the local model server (§5) and settled decision 4;
-> - the fourth round made the session header required (§4.1);
+> - the fourth round made the session header required (§4.1; optional again since round 41, §13.28);
 > - the fifth round made concurrency a per-model attribute and gave external providers the same
 >   interface (§5.1);
 > - the sixth round (§5.1) settled serving profiles and the Mac joining the pool. It added request
@@ -219,6 +219,9 @@ these meanings apply:
   - compaction resets a hash-only session;
   - identical starts collide.
 
+  *Superseded in round 41 (§13.28, D187 and D188): the header is optional again. Without one, DEALER
+  matches the request against each session's last prompt and answer, not its start.*
+
 ## 3. Constraints already recorded in the wiki
 
 These numbers come from existing notes. All are measured, so they can serve as starting values for a
@@ -266,6 +269,12 @@ history. So the manager must work out which session a request belongs to. Two op
 - a hash of the first few messages (system prompt + first user turn).
 
 The hash keys on exactly what the prefix cache keys on.
+
+> [!IMPORTANT]
+> **Superseded 2026-12-03 (round 41): the header is optional again**
+> A request may come without a session id. DEALER then matches its prompt's fingerprint against each
+> session's last prompt and answer, so compaction and identical starts no longer break sessions
+> (§13.28, D187 and D188).
 
 > [!IMPORTANT]
 > **Superseded 2026-11-23 (fourth round): the header is required**
@@ -982,7 +991,7 @@ Chosen: **(B)** (D88).
 
 | # | Decision | Status |
 |---|---|---|
-| 1 | How the manager identifies a session | **Decided 2026-11-23 (fourth round): the session header is required.** Identity = (principal, header). The prefix hash is only a compaction signal. This replaces the second-round "header + hash, or the hash alone" (§4.1) |
+| 1 | How the manager identifies a session | **Decided 2026-11-23 (fourth round): the session header is required.** Identity = (principal, header). The prefix hash is only a compaction signal. This replaces the second-round "header + hash, or the hash alone" (§4.1). *Superseded in round 41: the header is optional, and a request without one is matched by its prompt's fingerprint (D187, D188)* |
 | 1a | How "required" works in practice | **Decided 2026-11-23 (sixth round): the recommended defaults.** That is: reject header-less requests with a `400` in both modes; the name is `X-Session-Id`; the value is unique per session, opaque, length-limited and scoped to the principal; Pi sends it through a `before_provider_headers` extension (§4.1) |
 | 2 | Whether `auto` is local-only by default | **Decided 2026-11-23: no.** Routing is driven by attributes and cost; a local provider's cost is derived from the electricity price (§4.9) |
 | 2a | Optional egress restriction per key or per session | **Decided 2026-11-24 (D79):** external routing (including through fallbacks) is configurable per client on DEALER, and **disabled by default** |
@@ -1147,7 +1156,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D11 | 2026-11-23 / 2 | No local-only default; routing driven by attributes and estimated cost; a local provider's cost derived from the electricity price *(the "no local-only default" part is reversed by D79: external routing is off by default per client)* | **operator:** a more flexible configuration | §2, §4.9 |
 | D12 | 2026-11-23 / 2 | Switching happens at compaction and task boundaries in most cases | **analysis (accepted):** the history is rewritten there anyway, so the old cache is lost and switching is nearly free | §2, §4.2 |
 | D13 | 2026-11-23 / 3 | One local model server, one OpenAI-compatible endpoint, many models; the server configures hardware per requested model; a capacity-aware catalogue with cost, speeds by context and limitations | **operator:** the hardware setup is an internal detail the server should handle, not one endpoint per setup | §5.1 |
-| D14 | 2026-11-23 / 4 | The session header is required; identity = (principal, header) | **analysis (accepted):** compaction resets hash-only sessions, and identical starts collide | §2, §4.1 |
+| D14 | 2026-11-23 / 4 | ~~The session header is required~~; identity = (principal, header) *(the requirement superseded by D187: a request may come without one, and DEALER finds its session by the prompt, D188)* | **analysis (accepted):** compaction resets hash-only sessions, and identical starts collide | §2, §4.1 |
 | D15 | 2026-11-23 / 5 | Concurrency per model is published by the server (refined by D23) | **operator:** e.g. a one-board model could allow two sessions | §5.1 |
 | D16 | 2026-11-23 / 5 | External models sit behind a provider with the same interface, and can state no session limit | not stated (consistency with the local server) | §5.1 |
 | D17 | 2026-11-23 / 6 | Catalogue entries are serving profiles | **analysis (accepted):** the same weights behave very differently by engine and topology, so ACE must pin exact profiles | §5.1, §5.2 |
@@ -1161,7 +1170,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D25 | 2026-11-23 / 6 | External quality data: the external server asks ACE first, falling back to official benchmarks; the router trusts leaderboards less than ACE | **operator:** ACE has no frontier-model data yet, and its own measurements are more trustworthy than public leaderboards | §5.1 |
 | D26 | 2026-11-23 / 6 | One unified LLM-server interface, two implementations (local, external); the manager supports a **list** of servers | not stated. The operator rejected building the external provider into the manager | §5.1 |
 | D27 | 2026-11-23 / 6 | The Mac joins the local pool | **operator:** 36 GB of unified memory makes it a valuable worker. *Sourced caveat:* at the current wired limit it roughly matches 2 × BC-250 rather than exceeding it | §5.1 |
-| D28 | 2026-11-23 / 6 | Header details: a `400` without the header in both modes; `X-Session-Id`; the value unique per session, opaque, length-limited and principal-scoped | **analysis (accepted):** a static or guessable ID would bring back collisions or let one user hijack another's session | §4.1 |
+| D28 | 2026-11-23 / 6 | Header details: ~~a `400` without the header in both modes~~ *(superseded by D187)*; `X-Session-Id`; the value unique per session, opaque, length-limited and principal-scoped | **analysis (accepted):** a static or guessable ID would bring back collisions or let one user hijack another's session | §4.1 |
 | D29 | 2026-11-24 / 7 | A minimum lease time, which urgent high-priority requests may override | **analysis (accepted):** prevents reload thrash. **operator:** the urgent exception | §5.1, §5.3 |
 | D30 | 2026-11-24 / 7 | Leases end by idle expiry, explicit release or a missed heartbeat | **analysis (accepted):** Pi never signals that a session is done, the factory does know when a task ends, and a heartbeat guards against a crashed router holding hardware | §5.3 |
 | D31 | 2026-11-24 / 7 | v1 evicts only between requests or before the first token. v2: an urgent user request may evict at any time | **analysis (accepted):** tokens already streamed can't be taken back. **operator:** the v2 extension | §5.1, §10 |
@@ -1319,6 +1328,14 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D183 | 2026-12-02 / 40 | Fail closed everywhere: no ceiling, no access policy, no budget or no DECK limit means no use. DECK limits, on a server or a provider account, are StrGm AI's budget with the provider, the same for every tenant; DECK serves a model only if at least one covers it and every one that covers it has room. The ceilings that cover a DECK server must add up to no more than its limit, each counted in full, so no tenant can use up what's meant for the others; DEALER checks whenever a ceiling changes, and alerts the super-admins if a DECK limit is later lowered below the total. |
 | D184 | 2026-12-02 / 40 | Usage and money: both services record each request, linked by an opaque request id; DECK owns prices, computes each request's cost and model time, and reports what's left of its limits to DEALER. Money is an amount with its currency; several currencies are supported and compared at the day's ECB reference rate, for enforcement as well as display, and both services keep the rates. Each client and group has a main currency for display: a client takes its organisation's, a group its parent's, then its organisation's (proposed). |
 | D185 | 2026-12-01, 2026-12-02 / 40 | In v3: warnings when a budget crosses a threshold, 80% unless a tenant's admins change it (dealer#145), and fallbacks when a budget runs out (dealer#146). A request that names a model falls back only to the same model on another DECK server available to the client; one for a virtual model first to another model it covers on the same DECK server, then to one on another server. |
+| D186 | 2026-12-02, 2026-12-03 / 41 | Sessions: a `session` entity in DEALER, with a UUID v7 id, which is also what DECK's lease holds as `session_ref` (no foreign key across the services); its client; the client's own session id, if it sent one (at most 200 characters, unique among the client's open sessions); an optional parent session; OPEN or ENDED, with an end reason (CLOSED, IDLE, PARENT_ENDED, CLIENT_BLOCKED or ACCESS_ENDED); the DECK server and lease it holds (no foreign key); its fingerprint (D188); and when it was created, last used and ended. Each usage record names its session. A session has no priority, model, budget, login or organisation of its own: its priority comes from its client's access policies, the highest across branches (D180). Sessions form a tree with no depth limit, a parent and its children always belonging to one client. A session ends when the client closes it, or when it has been idle for a time set in DEALER's configuration; its requests in flight are cut at once, whatever the reason. An ended session's id sent again opens a new session, and an access change ends only the sessions using a model the client may no longer use. Sessions are persisted (D138) | **operator** (asked for a proposal built from the agreed model, then agreed each part, and that priority belongs to the client's policies, not the session) | §13.28 |
+| D187 | 2026-12-02, 2026-12-03 / 41 | Session ids: a request may come without one, so DEALER no longer answers `400` (this replaces D14's requirement and D28's rejection). DEALER reads the client's session id from a built-in list of the popular agents' headers, checked in a fixed order (`X-Session-Id`, `X-Claude-Code-Session-Id`, Codex's `thread-id` then `session-id`, and Goose's `agent-session-id`), to which each organisation can add its own (dealer#147). Without one, DEALER finds the session by the prompt (D188) or opens one with an id it generates. Every response carries the session's id in `X-Session-Id`. There's no cookie: only a client with a cookie jar would send it back, and none of the agents surveyed has one | **operator** (finding a session without an id is "very important" for prompt caching, especially on less powerful DECK servers; dropped the cookie: "How could the client even use it?") | §13.28, dealer#147 |
+| D188 | 2026-12-03 / 41 | Sticky sessions without a session id: each session keeps a fingerprint of its last prompt and of DEALER's answer to it, never their text, and saves it with the session, so it survives a restart. The fingerprint is a chain of SHA-256 hashes over the items in the translated Chat Completions form (the tools, the system prompt, then each message, each item as RFC 8785 canonical JSON, without `model`, `temperature`, `max_tokens` or `stream`): `h[1] = SHA-256(item[1])`, `h[i] = SHA-256(h[i-1] + item[i])`, 32 bytes per item. The answer is hashed on its text and tool calls only, since a client may re-serialise it and drop its reasoning. A request continues a session only when the session's final hash appears in the request's list, that is, when the session's last prompt and answer are the beginning of the request, or the whole of it for a retry. So a session whose prompt is longer than the request never matches, and a rewound conversation opens a new session. Otherwise DEALER opens a new session, served by the DECK server and model with the longest shared prefix, where that prefix is cached | **operator** (keep each session's last prompt, then as a fingerprint rather than text; "We should not match a request to a session if the session's prompt is longer than the request's prompt"); the hash chain, the answer and saving it are **analysis (accepted)** | §13.28 |
+| D189 | 2026-12-03 / 41 | Subagent sessions: a subagent DEALER recognises gets a session of its own, linked to its parent's, from its first request, even when its session header names the parent's session. DEALER recognises one by an agent's subagent marker (a built-in list, dealer#147), or, without a marker, by its handover: the parent's last answer, which DEALER relayed, holds a call to a known subagent tool whose argument is the task, and a request whose first user message is exactly that task, compared by fingerprint, comes from that session's subagent. A subagent recognised neither way shares its parent's session until their conversations diverge; the session that splits off then has no parent link, since DEALER can't tell which branch is the parent. There's no explicit API to start a subagent for now. Neither markers nor content are a security boundary, since the client writes both: subagent policies steer, and only an AGENT client with logins of its own enforces | **operator** (subagents told apart from their users; a shared session "only if we can't identify the request from the subagent any other way"; chose recognition by the handover over recognition by how a subagent's instructions read) | §13.28, dealer#147 |
+| D190 | 2026-12-03 / 41 | The order in which DEALER places a request: a subagent marker (the subagent's own session, linked to its parent's); a session header (that session); prompt continuation (D188); the handover (D189), checked on the first user message; otherwise a new top-level session, served by the DECK server with the longest shared prefix. Continuation comes before the handover because a subagent's later requests still start with its task while the parent waits. Within continuation, a request that goes on from the session's last answer with that answer's subagent task, instead of the tool's result, is a forked subagent, and gets its own linked session | **analysis (accepted)** | §13.28 |
+| D191 | 2026-12-03 / 41 | Subagent policies: a client of any type can own clients of type AGENT, so an agent can own agents too (D173 allowed only users and organisations). Each client may designate one agent it owns to hold the policies for its subagents (`subagent_client_id`). A subagent's session stays its parent client's, and is narrowed by the designated agents of its client and of every owner above it, up to the organisation, whose designated agent covers every subagent in the tenant. Its usage names the parent client and is also charged to the designated agents' budgets, so one agent's budget caps all its owner's subagents together, and a designated agent's lower priority lets its user's own requests outrank its subagents. A designated agent without policies of its own narrows nothing, since an agent inherits its owner's. A disabled one gives its subagents nothing, ending their sessions at once, so disabling never widens access; a deleted one counts as absent | **operator** ("Those agents can have access and budget policies associated with them. Those policies automatically apply to ANY subagent of the parent"); one designated agent, the chain of owners, and the disabled and deleted cases are **analysis (accepted)** | §13.28 |
+| D192 | 2026-12-03 / 41 | Leases within a client: a session still holds one lease (D131), and a session that needs one takes over a lease held by another session of the same client that has nothing in flight, at once or as soon as that session's request ends, so the lease stays on the warm DECK server. Compaction therefore starts a new session and the lease goes with it, as it does for a fork or a rewound conversation, and a user holding the last lease doesn't lose it by compacting. How a handover reaches DECK's `session_ref`, queued lease requests, and whether a subagent shares its parent's lease (D126) are left for the lease round | **operator** (raised compaction when the last lease is taken: "We need to find a way around this"); the handover is **analysis (accepted)** | §13.28 |
+| D193 | 2026-12-02, 2026-12-03 / 41 | DEALER serves three APIs, streaming: Chat Completions, OpenAI Responses and Anthropic Messages (dealer#147, v0.5). It translates them into Chat Completions for DECK, which DECK and its providers speak today, and translates DECK's answers back, streamed events included; DECK doesn't change. A feature with no counterpart in Chat Completions is dropped when the answer stays right without it (prefix caching on a local server works without `cache_control`'s hints: *inference*), and rejected with a `400` that names the field when the answer would be wrong without it | **operator** (asked for dealer#147; chose translation in DEALER, then Chat Completions as DECK's form, then agreed how unmatched features are handled) | §13.28, dealer#147 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -2701,6 +2718,51 @@ currency (agreed before tenants as "the installation's").
 
 **Interim summary:** a page with the glossary, the class, state and entity diagrams, and the rules, kept in step with
 the review (version 12 on 2026-12-02); its PlantUML source goes into the wiki with the design document.
+
+## 13.28 The domain model: sessions, sticky sessions and subagents (forty-first round, 2026-12-02/03)
+
+At the operator's request, the session entity was proposed from the parts of the model already agreed (D173 to D185),
+still without drafting anything from the code, and reviewed question by question. This round records the result: D186
+to D193. It also takes in dealer#147, filed during the review, since its session headers and subagent markers are part
+of the model. DECK servers, models, profiles and leases come next.
+
+**2026-12-02: the session entity** (D186, D187). The operator allowed requests without a session id, which reverses
+round 4 (D14, D28), and asked for subagents to be told apart from their users. A survey of the most-used coding agents'
+source code found that each generates its own session id and sends it under a header of its own, and that three of
+them mark their subagents; dealer#147 has the table.
+
+**2026-12-03: sticky sessions and subagents** (D188 to D193). The operator asked DEALER to find a conversation's session
+without an id, so that its requests keep going to the DECK server that holds its prefix cache: on a slow server, a cold
+prefill is expensive. Round 2 identified sessions by a hash of their first messages; round 4 dropped that because
+compaction reset such a session and identical starts collided (§4.1). Round 41 keeps a hash, but matches it against the
+session's last prompt and answer rather than its start. Identical starts part as soon as DEALER's answers differ, and
+compaction starts a new session that takes over the old one's lease (D192). Subagents are recognised by their markers
+or by their parent's handover, and their policies come from designated agents.
+
+| First | Replaced by |
+|---|---|
+| The session header is required, and a request without it gets a `400` (D14, D28) | Optional: without one, DEALER matches the prompt's fingerprint (D187, D188) |
+| DEALER returns the id it generates as a cookie (2026-12-02) | `X-Session-Id` on every response, and no cookie (D187) |
+| The session with the longest match from the start serves the request (proposed) | A request continues a session only when the session's last prompt and answer are its beginning; the longest match only chooses the DECK server for a new session (D188) |
+| The last prompt kept as text, in memory only | A fingerprint, saved with the session (D188) |
+| A scope on each policy link, for policies meant for subagents (proposed) | Designated agents (D191) |
+| An agent's owner is a user or an organisation (D173) | Any client can own agents (D191) |
+
+**Not verified** (labelled in dealer#147 too): that a Claude Code subagent keeps its parent's session id, inferred from
+its code; that any agent passes a subagent's task on word for word (Roo Code passes `new_task`'s message to the child,
+from its source); what a forked subagent's request looks like; and that prefix caching on a local server needs no
+`cache_control` hints.
+
+**Issues:** dealer#147 (v0.5) was filed on 2026-12-02 and updated as each decision was made: the three APIs and the
+translation (D193), the built-in session headers and the fallback by fingerprint (D187, D188), and the subagent markers
+and the handover (D189). Still open there: whether Codex relies on the Responses API's server-side state or its
+WebSocket transport, authentication on each API, where an organisation's headers sit in the order, what a subagent
+marker records, and where the lists live.
+
+**For the lease round:** how a handover between a client's sessions reaches DECK's `session_ref`, queued lease
+requests, and whether a subagent shares its parent's lease (D126).
+
+**Interim summary:** updated to version 13, with the session entity in the diagrams.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
