@@ -1,0 +1,445 @@
+@startuml dealer-deck-domain-model
+' DEALER + DECK domain model, interim (2026-12-04): entities, keys and relationships.
+' Every id is a UUID v7. Names are unique among entities of their kind in the same tenant that aren't deleted.
+' Tables marked "in tenant" have organisation_id (FK client); those links are left out to keep the diagram readable.
+hide circle
+left to right direction
+skinparam nodesep 40
+skinparam ranksep 60
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam ArrowColor #44546A
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #44546A
+  FontStyle bold
+}
+skinparam package {
+  BorderColor #8A97A8
+  FontColor #2B3A4E
+  BackgroundColor #F7F9FC
+}
+
+package "DEALER" {
+  entity "client" as client {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique in tenant>>
+    description : text
+    * type : USER | AGENT | ORGANISATION
+    * state : ACTIVE | DISABLED | DELETED
+    owner_id : uuid <<FK client, required for users and agents>>
+    admin_role : TENANT_ADMIN | SUPER_ADMIN <<users only>>
+    default_group_id : uuid <<FK, organisations only>>
+    subagent_client_id : uuid <<FK client, an agent it owns>>
+    main_currency : char(3)
+    * created_at : timestamptz
+    deleted_at : timestamptz
+  }
+
+  entity "model_definition" as modelDef {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique in the catalogue>>
+    description : text
+    * kind : MODEL | VIRTUAL <<set at the top, inherited>>
+    parent_id : uuid <<FK model_definition>>
+    weights : text <<top-level models only>>
+    architecture : DENSE | MOE <<top level only>>
+    quantisation_format : text
+    bits_per_weight : numeric
+    mtp : boolean
+    min_context_window : integer <<VIRTUAL only>>
+    * state : ACTIVE | DISABLED | DELETED
+    * created_at : timestamptz
+    deleted_at : timestamptz
+  }
+
+  entity "model_definition_capability" as capability {
+    * model_definition_id : uuid <<PK, FK, top level only>>
+    * capability : CODING | VISION | REASONING | TOOL_CALLING <<PK>>
+  }
+
+  entity "tenant_model_definition" as modelList {
+    * organisation_id : uuid <<PK, FK client>>
+    * model_definition_id : uuid <<PK, FK>>
+  }
+
+  entity "session" as session {
+    * id : uuid <<PK, DECK's session_ref>>
+    --
+    * client_id : uuid <<FK>>
+    client_session_id : text <<at most 200, unique among the client's open sessions>>
+    parent_id : uuid <<FK session, same client>>
+    * state : OPEN | ENDED
+    end_reason : CLOSED | IDLE | PARENT_ENDED | CLIENT_BLOCKED | ACCESS_ENDED
+    deck_server_id : uuid <<FK, of the lease it holds>>
+    lease_id : uuid <<DECK's lease, no FK>>
+    * fingerprint : bytea <<32 bytes per item>>
+    * created_at : timestamptz
+    * last_request_at : timestamptz
+    ended_at : timestamptz
+  }
+
+  entity "login" as login {
+    * id : uuid <<PK>>
+    --
+    * client_id : uuid <<FK>>
+    * label : text
+    * type : API_KEY | OAUTH2
+    * state : ACTIVE | REVOKED | EXPIRED
+    api_key_hash : bytea <<API_KEY>>
+    identity_provider_id : uuid <<FK, OAUTH2>>
+    subject : text <<OAUTH2>>
+    * created_at : timestamptz
+    last_used_at : timestamptz
+    expires_at : timestamptz
+  }
+
+  entity "identity_provider" as idp {
+    * id : uuid <<PK>>
+    --
+    * organisation_id : uuid <<FK client, in tenant>>
+    * name : text <<unique in tenant>>
+    * issuer : text <<unique>>
+    * groups_claim : text
+    * auto_create_users : boolean <<off by default>>
+  }
+
+  entity "group_mapping" as mapping {
+    * identity_provider_id : uuid <<PK, FK>>
+    * external_group : text <<PK>>
+    * group_id : uuid <<PK, FK>>
+  }
+
+  entity "client_group" as grp {
+    * id : uuid <<PK>>
+    --
+    * organisation_id : uuid <<FK client, in tenant>>
+    * name : text <<unique in tenant>>
+    description : text
+    parent_id : uuid <<FK client_group>>
+    main_currency : char(3)
+    * state : ACTIVE | DISABLED | DELETED
+    * created_at : timestamptz
+    deleted_at : timestamptz
+  }
+
+  entity "group_membership" as membership {
+    * client_id : uuid <<PK, FK>>
+    * group_id : uuid <<PK, FK>>
+    --
+    * source : ADMIN | IDENTITY_PROVIDER
+  }
+
+  entity "access_policy" as policy {
+    * id : uuid <<PK>>
+    --
+    * organisation_id : uuid <<FK client, in tenant>>
+    * name : text <<unique in tenant>>
+    description : text
+    * priority : 1..100
+    * lease_eviction_disabled : boolean <<super-admins only>>
+    ends_at : timestamptz
+    * state : ACTIVE | DISABLED | DELETED
+  }
+
+  entity "access_policy_grant" as grant {
+    * id : uuid <<PK>>
+    --
+    * access_policy_id : uuid <<FK>>
+    * kind : MODEL | SERVER_TYPE | DECK_SERVER | CREATE_AGENTS
+    model_definition_id : uuid <<FK, MODEL only>>
+    target : text <<LOCAL or EXTERNAL, SERVER_TYPE only>>
+    deck_server_id : uuid <<FK, DECK_SERVER only>>
+  }
+
+  entity "client_access_policy" as clientPolicy {
+    * client_id : uuid <<PK, FK>>
+    * access_policy_id : uuid <<PK, FK>>
+  }
+
+  entity "group_access_policy" as groupPolicy {
+    * group_id : uuid <<PK, FK>>
+    * access_policy_id : uuid <<PK, FK>>
+  }
+
+  entity "budget_policy" as budget {
+    * id : uuid <<PK>>
+    --
+    * organisation_id : uuid <<FK client, in tenant>>
+    * name : text <<unique in tenant>>
+    description : text
+    parent_id : uuid <<FK budget_policy, the budget it caps; null for a ceiling>>
+    renewal : CALENDAR | ROLLING | ONE_OFF <<ceilings only>>
+    calendar_period : DAY | WEEK | MONTH | YEAR <<CALENDAR>>
+    rolling_window : interval <<ROLLING, at least 1 minute>>
+    ends_at : timestamptz <<ceilings only>>
+    * state : ACTIVE | DISABLED | DELETED
+  }
+
+  entity "budget_policy_limit" as limit {
+    * budget_policy_id : uuid <<PK, FK>>
+    * kind : TOKENS | MODEL_TIME | MONEY | REQUESTS <<PK>>
+    --
+    token_count : bigint <<TOKENS>>
+    request_count : bigint <<REQUESTS>>
+    model_time : interval <<MODEL_TIME>>
+    money_amount : numeric <<MONEY>>
+    currency : char(3) <<MONEY>>
+  }
+
+  entity "budget_policy_model_rule" as budgetRule {
+    * id : uuid <<PK>>
+    --
+    * budget_policy_id : uuid <<FK, ceilings only>>
+    * kind : MODEL | SERVER_TYPE | DECK_SERVER
+    model_definition_id : uuid <<FK, MODEL only>>
+    target : text <<LOCAL or EXTERNAL, SERVER_TYPE only>>
+    deck_server_id : uuid <<FK, DECK_SERVER only>>
+  }
+
+  entity "client_budget_policy" as clientBudget {
+    * client_id : uuid <<PK, FK>>
+    * budget_policy_id : uuid <<PK, FK>>
+  }
+
+  entity "group_budget_policy" as groupBudget {
+    * group_id : uuid <<PK, FK>>
+    * budget_policy_id : uuid <<PK, FK>>
+  }
+
+  entity "usage_record" as usage {
+    * id : uuid <<PK>>
+    --
+    * request_id : uuid <<unique, shared with DECK>>
+    * client_id : uuid <<FK>>
+    * session_id : uuid <<FK>>
+    * deck_server_id : uuid <<FK>>
+    * requested_model_id : uuid <<FK model_definition>>
+    * served_model_id : uuid <<FK model_definition>>
+    * input_tokens : bigint
+    * output_tokens : bigint
+    * cached_tokens : bigint
+    * model_time : interval
+    * cost_amount : numeric
+    * cost_currency : char(3)
+    * created_at : timestamptz
+  }
+
+  entity "usage_charge" as charge {
+    * usage_record_id : uuid <<PK, FK>>
+    * budget_policy_id : uuid <<PK, FK>>
+  }
+
+  entity "exchange_rate" as dealerRate {
+    * currency : char(3) <<PK>>
+    * rate_date : date <<PK>>
+    --
+    * per_euro : numeric
+  }
+
+  entity "deck_server" as deckServer {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique>>
+    description : text
+    * server_type : LOCAL | EXTERNAL
+    * base_url : text
+    * key_ref : text <<the key file's name, never the key>>
+    * state : ACTIVE | DISABLED | DELETED
+    * created_at : timestamptz
+    deleted_at : timestamptz
+  }
+}
+
+package "DECK" {
+  entity "deck_settings" as deckSettings {
+    * server_type : LOCAL | EXTERNAL <<one row per DECK server>>
+    --
+    electricity_price_per_kwh : numeric <<LOCAL>>
+    electricity_currency : char(3) <<LOCAL>>
+    upstream_provider : text <<EXTERNAL>>
+    upstream_base_url : text <<EXTERNAL>>
+  }
+
+  entity "provider_account" as account {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique>>
+    * secret_ref : text <<the store's name, never the secret>>
+    * state : ACTIVE | DISABLED | DELETED
+    * created_at : timestamptz
+    deleted_at : timestamptz
+  }
+
+  entity "deck_limit" as deckLimit {
+    * id : uuid <<PK>>
+    --
+    provider_account_id : uuid <<FK; null for the whole server>>
+    * kind : TOKENS | MODEL_TIME | MONEY | REQUESTS
+    token_count : bigint <<TOKENS>>
+    request_count : bigint <<REQUESTS>>
+    model_time : interval <<MODEL_TIME>>
+    money_amount : numeric <<MONEY>>
+    currency : char(3) <<MONEY>>
+    * renewal : CALENDAR | ROLLING | ONE_OFF
+    calendar_period : DAY | WEEK | MONTH | YEAR
+    rolling_window : interval <<ROLLING, at least 1 minute>>
+    model_definition_id : uuid <<FK copy; null for every model>>
+  }
+
+  entity "usage_record" as deckUsage {
+    * id : uuid <<PK>>
+    --
+    * request_id : uuid <<unique, from DEALER>>
+    provider_account_id : uuid <<FK, external only>>
+    * model_profile_id : uuid <<FK>>
+    * lease_id : uuid <<FK>>
+    * input_tokens : bigint
+    * output_tokens : bigint
+    * cached_tokens : bigint
+    * model_time : interval
+    * cost_amount : numeric
+    * cost_currency : char(3)
+    * created_at : timestamptz
+  }
+
+  entity "exchange_rate" as deckRate {
+    * currency : char(3) <<PK>>
+    * rate_date : date <<PK>>
+    --
+    * per_euro : numeric
+  }
+
+  entity "model_definition" as deckModelDef {
+    * id : uuid <<PK, DEALER's id>>
+    --
+    .. a copy of DEALER's catalogue, pushed by DEALER ..
+  }
+
+  entity "model_profile" as profile {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique on the server>>
+    * model_definition_id : uuid <<FK copy, fixed>>
+    * context_window : integer <<fixed>>
+    loading_time : interval <<null without a load step>>
+    max_concurrency : integer <<external; null for no limit>>
+    * upstream_model_name : text <<never leaves DECK>>
+    * engine : text
+    power_draw_watts : integer
+    * state : ACTIVE | DISABLED | DELETED
+    * created_at : timestamptz
+    deleted_at : timestamptz
+    .. ACE results: to review with ACE's export ..
+  }
+
+  entity "profile_speed" as speed {
+    * model_profile_id : uuid <<PK, FK>>
+    * context_tokens : integer <<PK>>
+    --
+    * prefill_tokens_per_second : numeric
+    * decode_tokens_per_second : numeric
+  }
+
+  entity "profile_price" as price {
+    * model_profile_id : uuid <<PK, FK>>
+    --
+    * currency : char(3)
+    * input_per_million : numeric
+    * cached_input_per_million : numeric
+    * output_per_million : numeric
+  }
+
+  entity "worker" as worker {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique on the server>>
+    * address : text <<never leaves DECK>>
+    * state : ACTIVE | DISABLED | DELETED
+  }
+
+  entity "profile_worker" as profileWorker {
+    * model_profile_id : uuid <<PK, FK>>
+    * worker_id : uuid <<PK, FK>>
+  }
+
+  entity "lease_cap" as leaseCap {
+    * id : uuid <<PK>>
+    --
+    * model_definition_id : uuid <<FK copy>>
+    * max_leases : integer <<at least 1>>
+  }
+
+  entity "lease" as lease {
+    * id : uuid <<PK>>
+    --
+    * model_profile_id : uuid <<FK, fixed for its life>>
+    provider_account_id : uuid <<FK, external only, fixed for its life>>
+    * session_ref : uuid <<DEALER's session id, no FK; a handover changes it>>
+    * state : LOADING | READY | ACTIVE | IDLE | RELEASED | EVICTED | EXPIRED
+    * created_at : timestamptz
+    ready_at : timestamptz <<the minimum lease time starts here>>
+    ended_at : timestamptz
+  }
+}
+
+client ||--o{ login : logs in with
+client |o--o{ client : owns
+client ||--o{ membership
+grp ||--o{ membership
+grp |o--o{ grp : parent of
+idp ||--o{ mapping
+grp ||--o{ mapping
+idp |o--o{ login : issues
+grp |o--o| client : default group of
+policy ||--|{ grant
+deckServer |o--o{ grant
+client ||--o{ clientPolicy
+policy ||--o{ clientPolicy
+grp ||--o{ groupPolicy
+policy ||--o{ groupPolicy
+budget |o--o{ budget : caps
+budget ||--|{ limit
+budget ||--o{ budgetRule
+deckServer |o--o{ budgetRule
+client ||--o{ clientBudget
+budget ||--o{ clientBudget
+grp ||--o{ groupBudget
+budget ||--o{ groupBudget
+client ||--o{ usage
+deckServer ||--o{ usage
+usage ||--o{ charge
+budget ||--o{ charge
+account |o--o{ deckLimit
+account ||--o{ deckUsage
+account ||--o{ lease
+usage ||..|| deckUsage : request id, no FK
+client |o--o| client : designates for subagents
+client ||--o{ session
+session |o--o{ session : parent of
+session ||--o{ usage
+deckServer |o--o{ session
+session |o..o| lease : session_ref, no FK
+modelDef |o--o{ modelDef : parent of
+modelDef ||--o{ capability
+modelDef ||--o{ modelList
+client ||--o{ modelList : model list
+modelDef |o--o{ grant
+modelDef |o--o{ budgetRule
+modelDef ||--o{ usage
+modelDef ||..|| deckModelDef : pushed copy, no FK
+deckModelDef |o--o{ deckLimit
+deckModelDef ||--o{ profile
+profile ||--o{ deckUsage
+profile ||--o{ speed
+profile ||--o| price
+profile ||--o{ profileWorker
+worker ||--o{ profileWorker
+profile ||--o{ lease
+lease ||--o{ deckUsage
+deckModelDef ||--o{ leaseCap
+@enduml

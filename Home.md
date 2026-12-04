@@ -24,8 +24,10 @@ One monorepo with six modules:
 DECK's former repo is archived, and its issues moved here.
 
 ## Pages
+- **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow: its language,
+  entities, value objects, relationships, lifecycles, aggregates and invariants, and who owns what.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D215, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D216, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -75,7 +77,8 @@ model profiles (Design §13.30): a profile is one model served one way on one DE
 capacity, and DEALER sees no hardware detail. So are DECK servers (Design §13.31), and limits now cover rate limits
 as well as amounts, on DECK's side and in DEALER's budgets. Leases close the review (Design §13.32): a lease is DECK's,
 DEALER alone queues and ends them, and leases can pass between a client's own sessions. Every entity has now been
-reviewed; the model becomes a design document here next, and the code is then refactored to match it.
+reviewed, and the model is written up as the [Domain model](Domain-Model) page (Design §13.33). The code is being
+refactored to match it, one step per commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
