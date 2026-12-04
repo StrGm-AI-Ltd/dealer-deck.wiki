@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D199, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D203, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -70,8 +70,9 @@ prompt and answer, so its requests keep going to the DECK server that holds its 
 their own, recognised by their agents' markers or by their parent's handover, with policies from a designated agent.
 DEALER is to serve Anthropic Messages and OpenAI Responses as well as Chat Completions (dealer#147). Models are
 settled too (Design §13.29): DEALER's catalogue is a tree of model definitions, with variants such as quantisations
-below each model, and virtual models such as `auto-65k` are definitions that match models by their attributes. Model
-profiles come next, then DECK servers and leases.
+below each model, and virtual models such as `auto-65k` are definitions that match models by their attributes. So are
+model profiles (Design §13.30): a profile is one model served one way on one DECK server, with its speeds, prices and
+capacity, and DEALER sees no hardware detail. DECK servers come next, then leases.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
