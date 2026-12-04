@@ -25,7 +25,7 @@ DECK's former repo is archived, and its issues moved here.
 
 ## Pages
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D208, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D215, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -73,7 +73,9 @@ settled too (Design §13.29): DEALER's catalogue is a tree of model definitions,
 below each model, and virtual models such as `auto-65k` are definitions that match models by their attributes. So are
 model profiles (Design §13.30): a profile is one model served one way on one DECK server, with its speeds, prices and
 capacity, and DEALER sees no hardware detail. So are DECK servers (Design §13.31), and limits now cover rate limits
-as well as amounts, on DECK's side and in DEALER's budgets. Leases come next.
+as well as amounts, on DECK's side and in DEALER's budgets. Leases close the review (Design §13.32): a lease is DECK's,
+DEALER alone queues and ends them, and leases can pass between a client's own sessions. Every entity has now been
+reviewed; the model becomes a design document here next, and the code is then refactored to match it.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
