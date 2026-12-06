@@ -27,7 +27,7 @@ DECK's former repo is archived, and its issues moved here.
 - **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow: its language,
   entities, value objects, relationships, lifecycles, aggregates and invariants, and who owns what.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D216, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D234, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -65,8 +65,8 @@ database, with a management API (dealer#129), are on hold until DEALER + DECK ha
 now starts with (Design §13.26).
 
 The domain model is under review with the operator. Settled so far (Design §13.27): clients, logins, groups and
-provider accounts; multi-tenancy, where a tenant is an organisation; access policies made of grants; and budget
-policies made of limits, with a ceiling per tenant and caps below it. Everything fails closed. Sessions are settled
+provider accounts; access policies made of grants; and budget policies made of limits, with caps below a top-level
+budget. Everything fails closed. Sessions are settled
 too (Design §13.28): a session id is optional, and DEALER finds a session without one by a fingerprint of its last
 prompt and answer, so its requests keep going to the DECK server that holds its prefix cache; subagents get sessions of
 their own, recognised by their agents' markers or by their parent's handover, with policies from a designated agent.
@@ -77,8 +77,15 @@ model profiles (Design §13.30): a profile is one model served one way on one DE
 capacity, and DEALER sees no hardware detail. So are DECK servers (Design §13.31), and limits now cover rate limits
 as well as amounts, on DECK's side and in DEALER's budgets. Leases close the review (Design §13.32): a lease is DECK's,
 DEALER alone queues and ends them, and leases can pass between a client's own sessions. Every entity has now been
-reviewed, and the model is written up as the [Domain model](Domain-Model) page (Design §13.33). The code is being
-refactored to match it, one step per commit.
+reviewed, and the model is written up as the [Domain model](Domain-Model) page (Design §13.33).
+
+An expert review of the model (dealer#148) is being triaged (Design §13.34). Its budget findings led to a change of
+audience: DEALER + DECK now serves **one company per deployment**, managing its own staff's and agents' access to its
+own LLM providers and hardware, with no tenants; a deployment per customer would follow if it's ever offered as a
+service. The findings agreed so far add several DEALER instances sharing one database, a heartbeat that lists DEALER's
+leases, holds and counters for budgets, rate limits as token buckets, per-attempt usage records, and a capacity endpoint
+for clients that route their own work (dealer#149). The code is then refactored to match the model, one step per
+commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
