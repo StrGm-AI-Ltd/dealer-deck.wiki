@@ -126,6 +126,7 @@ package "DEALER" {
     description : text
     * priority : 1..100
     * lease_eviction_disabled : boolean
+    * company_wide : boolean <<the top of every branch; not linked>>
     ends_at : timestamptz
     * state : ACTIVE | DISABLED | DELETED
   }
