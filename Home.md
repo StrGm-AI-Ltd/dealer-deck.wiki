@@ -27,7 +27,7 @@ DECK's former repo is archived, and its issues moved here.
 - **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow: its language,
   entities, value objects, relationships, lifecycles, aggregates and invariants, and who owns what.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D235, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D256, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -79,13 +79,13 @@ as well as amounts, on DECK's side and in DEALER's budgets. Leases close the rev
 DEALER alone queues and ends them, and leases can pass between a client's own sessions. Every entity has now been
 reviewed, and the model is written up as the [Domain model](Domain-Model) page (Design §13.33).
 
-An expert review of the model (dealer#148) is being triaged (Design §13.34). Its budget findings led to a change of
+An expert review of the model (dealer#148) is complete (Design §13.34, §13.35). Its budget findings led to a change of
 audience: DEALER + DECK now serves **one company per deployment**, managing its own staff's and agents' access to its
 own LLM providers and hardware, with no tenants; a deployment per customer would follow if it's ever offered as a
-service. The findings agreed so far add several DEALER instances sharing one database, a heartbeat that lists DEALER's
-leases, holds and counters for budgets, rate limits as token buckets, per-attempt usage records, and a capacity endpoint
-for clients that route their own work (dealer#149). The code is then refactored to match the model, one step per
-commit.
+service. The review also added several DEALER instances sharing one database, a heartbeat that lists DEALER's leases,
+holds and counters for budgets, rate limits as token buckets, per-attempt usage records, admin rights only through the
+company's sign-in, costs for idle leases on local hardware, and a capacity endpoint for clients that route their own
+work (dealer#149). Next, the code is refactored to match the model, one step per commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
