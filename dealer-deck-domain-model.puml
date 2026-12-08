@@ -1,5 +1,5 @@
 @startuml dealer-deck-domain-model
-' DEALER + DECK domain model (2026-12-08, round 52): entities, keys and relationships.
+' DEALER + DECK domain model (2026-12-08, round 53): entities, keys and relationships.
 ' One company per deployment (D217): there are no tenants, and no organisation entity.
 ' Every mutable root also has a version, and every table the timestamps it needs (D240, D280), left out here.
 ' Every id is a UUID v7, and DEALER makes a lease's. Names are unique, ignoring case, among entities of their kind in the deployment that aren't deleted.
@@ -32,7 +32,7 @@ package "DEALER" {
     * type : USER | AGENT
     * state : ACTIVE | DISABLED | DELETED
     owner_id : uuid <<FK client, agents only; null for a company agent>>
-    admin_role : ADMIN <<users only>>
+    role : ADMIN | AUDITOR <<users only>>
     email : text <<users, unique among those not deleted; verified at the first sign-in>>
     last_seen_at : timestamptz <<users, through the identity provider>>
     disabled_reason : ADMIN | INACTIVITY
@@ -51,11 +51,18 @@ package "DEALER" {
     * kind : MODEL | VIRTUAL <<set at the top, inherited>>
     parent_id : uuid <<FK model_definition>>
     weights : text <<top-level models only>>
+    size_billions : numeric <<models: top level only; its parameters>>
+    size_estimated : boolean <<likewise>>
+    min_size_billions : numeric <<VIRTUAL only>>
+    max_size_billions : numeric <<VIRTUAL only>>
     architecture : DENSE | MOE <<models: top level only>>
     quantisation_format : text
-    bits_per_weight : numeric
+    bits_per_weight : numeric <<VIRTUAL: at least>>
     mtp : boolean
+    uncensored : boolean <<null means no>>
     min_context_window : integer <<VIRTUAL only>>
+    max_standard_cost : numeric <<VIRTUAL only, the company currency>>
+    min_ace_score : numeric <<VIRTUAL only>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -133,6 +140,7 @@ package "DEALER" {
     parent_id : uuid <<FK client_group; null for a department>>
     * is_default : boolean <<exactly one; holds clients in no other>>
     * member_limit_per_day : numeric <<the default, in the company currency; 0 or more>>
+    head_limit_per_day : numeric <<the highest personal limit a head may give; null if none>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -150,6 +158,11 @@ package "DEALER" {
     * group_id : uuid <<PK, FK; the groups below it too>>
     --
     * created_at : timestamptz
+  }
+
+  entity "group_head" as groupHead {
+    * group_id : uuid <<PK, FK client_group; the groups below it too>>
+    * client_id : uuid <<PK, FK; users only>>
   }
 
   entity "access_policy" as policy {
@@ -512,7 +525,7 @@ package "DECK" {
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
-    .. ACE results: to review with ACE's export ..
+    ace_score : numeric <<by hand in v1; the rest with ACE's export>>
   }
 
   entity "profile_speed" as speed {
@@ -602,6 +615,8 @@ client ||--o{ membership
 grp ||--o{ membership
 client ||--o{ exclusion
 grp ||--o{ exclusion
+client ||--o{ groupHead
+grp ||--o{ groupHead
 grp |o--o{ grp : parent of
 grp ||--o{ mapping
 policy ||--|{ grant

@@ -2,12 +2,13 @@
 
 The domain model of DEALER + DECK: its language, its entities and how they relate, the rules that must always hold, and
 which service owns what. It comes from the operator's vision of the domain, reviewed question by question from
-2026-11-30 to 2026-12-08 (rounds 40 to 52 of the [Design](Design), decisions D173 to D338), never from the code. The
+2026-11-30 to 2026-12-08 (rounds 40 to 53 of the [Design](Design), decisions D173 to D343), never from the code. The
 APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept
 changes this page first, then the API, then the schema, then the code.
 
-**Status (2026-12-08):** agreed in full, including one company per deployment (round 47) and the findings of five
-reviews (dealer#148 in rounds 47 and 48, the others in rounds 49 to 52). The existing code doesn't match it yet; it'll be
+**Status (2026-12-08):** agreed in full, including one company per deployment (round 47), the findings of five
+reviews (dealer#148 in rounds 47 and 48, the others in rounds 49 to 52) and what the user stories showed
+([#151](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/151), round 53). The existing code doesn't match it yet; it'll be
 refactored, one step per commit.
 
 ## Contents
@@ -31,9 +32,10 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | Term | Meaning |
 |---|---|
 | **Company** | The organisation that runs a deployment of DEALER + DECK for its own staff and agents, with its own LLM providers and hardware. There's one company per deployment and no tenants. The company's name, currency, time zone and identity providers are configuration, not entities. |
-| **Admin** | A user with the `ADMIN` role. Manages everything in DEALER: clients, groups, policies, budgets, the model catalogue and DECK servers. Manages each DECK server's provider accounts, limits and prices on that server, which recognises admins by a group in the identity provider's token. There can be several admins, and the last one can't be removed. There are no group admins. |
+| **Admin** | A user with the `ADMIN` role. Manages everything in DEALER: clients, groups, policies, budgets, the model catalogue and DECK servers. Manages each DECK server's provider accounts, limits and prices on that server, which recognises admins by a group in the identity provider's token. There can be several admins, and the last one can't be removed. There are no group admins, only heads, who can do much less. |
+| **Auditor** | A user with the `AUDITOR` role, which only an admin can give. Reads everything in DEALER and on DECK servers except secrets, and changes nothing that isn't their own. |
 | **Department** | A top-level group. |
-| **Management permission** | What changing anything in DEALER or on a DECK server needs besides signing in: a scope or audience of its own in the identity provider's token. A token meant for one isn't accepted by the other. An agent's sign-in never gets it, and an API key never has it. |
+| **Management permission** | What changing anything in DEALER or on a DECK server needs besides signing in: a scope or audience of its own in the identity provider's token. Acting as a head or an auditor needs it too. A token meant for DEALER isn't accepted by DECK, nor the other way round. An agent's sign-in never gets it, and an API key never has it. |
 | **Audit entry** | The record of one change to an entity: who made it, what changed and when. It refers to people by id, never by name or email. |
 
 ### Clients and logins
@@ -57,6 +59,7 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | **Membership** | A client's place in a group, from an admin or from an identity provider, each recorded separately, with the provider's name. A provider's memberships are refreshed with each new token from it, and an admin can't remove them, only exclude the client. |
 | **Exclusion** | An admin's decision that a client isn't in a group, or in any group below it, whatever its memberships say. It lasts until an admin lifts it. |
 | **Default group** | The group whose default switch is on. A user, or an agent without an owner, that's in no other group counts as being in it. Every new deployment starts with one. |
+| **Head** | A user an admin has put in charge of a group, and so of the groups below it. Sees their budgets, members and daily spending, and can change members' personal limits up to a maximum an admin sets. |
 | **Branch** | One path from a client up through one of its groups and the groups above it. A client in two groups has two branches. Budgets narrow down a branch and add up across branches. |
 | **Access policy** | A named policy: its terms (a priority, optional start and end dates and a state) and one or more grants. A client or a group can have several. Managed by the admins, or by the user who wrote it for their own agents or subagents. |
 | **Company-wide policy** | An access policy with the `company_wide` switch on. It applies to everyone, and isn't linked to clients or groups. |
@@ -64,6 +67,7 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | **Grant** | One access of one kind: a model definition (a model, a variant or a virtual model such as `65k_context`), local or external servers, one DECK server, or the right to create agents. A grant has no terms of its own. |
 | **Priority** | From 1 to 100. A higher priority outranks a lower one when DEALER places and evicts. |
 | **Effective access** | What a client may use: whatever its access policies in force grant, worked out as in [section 7](#7-how-dealer-and-deck-decide). |
+| **Access view** | What a client may use and which policies allow it, or why it may not use a model. DEALER works it out as it does for a request, and doesn't store it. |
 
 ### Budgets
 
@@ -76,7 +80,7 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | **Company budget** | A budget at the top of the hierarchy, set by admins, under the DECK limits. It can cover several DECK servers. |
 | **Cap** | A budget that limits how much of one named budget above it a client's or a group's usage can consume. It has exactly one holder, a client or a group; only a cap for subagents can have none, and then covers everyone's. It takes its parent's model rules but not its renewal, and applies until it's deleted. |
 | **Default per-member limit** | How much money a day each member of a group may spend through it, their agents included. Every group has one, set when it's created, and it can be zero. An admin can replace it for one member with a personal limit. |
-| **Personal limit** | A daily limit an admin gives one member of a group, higher or lower than the group's default, which it replaces. A cap never replaces either of them; it's a further limit. |
+| **Personal limit** | A daily limit that an admin, or the group's head, gives one member of a group, higher or lower than the group's default, which it replaces. A cap never replaces either of them; it's a further limit. |
 | **Effective limit** | The value that actually binds: every request is checked against every limit on its branch, so the smallest wins. Each level keeps its own values, and the API shows the effective one. |
 | **Hold** | An estimate of a request's cost, from its prompt and a usual answer length, or the longest one when little money is left, reserved on its budgets once DEALER has chosen its model, and settled when it ends. Stored with the request, one row per limit. |
 | **Model time** | A request's busy time, from its start to its last token. |
@@ -115,12 +119,16 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 |---|---|
 | **Model catalogue** | DEALER's tree of model definitions, managed by admins. It has one version, and DEALER pushes it whole to every DECK server, which keeps a copy and never replaces it with an older one. If a server holds a newer one, because DEALER was restored from a backup, DEALER moves past it. |
 | **Model definition** | One node of the catalogue: a model, a variant or a virtual model. Its name is unique in the catalogue, and naming it in a request or a policy covers everything below it. |
-| **Model** | A top-level definition of kind MODEL: a name, the published weights if there are any, an architecture and capabilities, such as `Qwen3.6-35B-A3B`. |
+| **Model** | A top-level definition of kind MODEL: a name, the published weights if there are any, a size, an architecture and capabilities, such as `Qwen3.6-35B-A3B`. |
 | **Variant** | A definition below a model that adds details, such as a quantisation or an MTP build. It inherits its parent's architecture and capabilities. |
-| **Virtual model** | A definition of kind VIRTUAL: a name a client can request, criteria in the same attributes, and an optional minimum context window. It covers every real model that meets them, such as `auto-65k`, and its children narrow it further, by any criterion. |
+| **Virtual model** | A definition of kind VIRTUAL: a name a client can request, such as `auto-65k`, and optional criteria. Some are about the model: its size, architecture, capabilities, quantisation, MTP, and whether it's uncensored. Others are about the profile: its context window, what a standard answer costs, and its ACE score. It covers every real model that meets them all, and its children narrow it further, by any criterion. |
 | **Weights** | Where a model's weights are published, such as a Hugging Face repository id. Empty for a proprietary model. |
+| **Size** | How many parameters a model has, in billions, all of them for a MOE. An admin can enter an estimate if its provider doesn't publish it. |
 | **Architecture** | DENSE or MOE. |
 | **Capability** | Something a model can do: CODING, VISION, REASONING or TOOL_CALLING to start with. |
+| **Uncensored** | A model whose safety training has been removed. It serves only a request that names it, or a virtual model that asks for uncensored ones. |
+| **Standard answer** | A prompt and an answer of fixed lengths, set in DEALER's configuration, used to compare what models cost, whatever the length of a conversation. |
+| **ACE score** | How well a profile does in [ACE](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation), the coding benchmark. Entered by hand in v1. |
 
 ### Sessions and subagents
 
@@ -177,16 +185,16 @@ An entity's id is a UUID v7, generated by the database; DEALER makes a lease's. 
 
 | Entity | What it is | Scope | Decisions |
 |---|---|---|---|
-| **Client** | A user or an agent, with its logins, memberships and exclusions. | Company | D173, D218, D243, D245, D261, D283, D286, D290, D311, D325, D330, D338 |
+| **Client** | A user or an agent, with its logins, memberships and exclusions. | Company | D173, D218, D243, D245, D261, D283, D286, D290, D311, D325, D330, D338, D342 |
 | **Login** | One way for a client to log in: an API key (kept as a hash) or an OAuth2 identity. | Client | D174, D242, D286, D287 |
 | **Group mapping** | Links a group of an identity provider, named as in configuration, to a DEALER group. Identity providers themselves are configuration. | Company | D174, D220, D303, D338 |
-| **Group** | A named set of clients, in a tree, with a default per-member limit. One is the default group. | Company | D175, D256, D282, D291, D321 |
+| **Group** | A named set of clients, in a tree, with a default per-member limit and its heads. One is the default group. | Company | D175, D256, D282, D291, D321, D341 |
 | **Access policy** | What a client, or its subagents, may use: terms (priority, dates, state, and the `lease_eviction_disabled`, `company_wide` and `for_subagents` switches), who manages it, and one or more grants. | Company | D180, D198, D210, D235, D257, D259, D284 |
 | **Budget policy** | How much a client may use: a company budget, with model rules, or a cap under another budget; one or more limits, each with its own renewal. | Company | D181, D182, D205, D223 to D225, D259, D266, D284, D292, D333 |
 | **Budget counter** | What a limit has used and holds in one period or time slot, or a RATE limit's bucket. | Limit | D226, D335 |
 | **Member counter** | What one member has used and holds of their daily limit in a group on one day. | Group | D291, D335 |
-| **Personal limit** | One member's own daily limit in a group, in place of the group's default. | Group | D307 |
-| **Model definition** | A node of the model catalogue: a model, a variant or a virtual model, with its capabilities. | One catalogue | D196, D197, D199 |
+| **Personal limit** | One member's own daily limit in a group, in place of the group's default. | Group | D307, D341 |
+| **Model definition** | A node of the model catalogue: a model, a variant or a virtual model, with its capabilities. | One catalogue | D196, D197, D199, D339, D340 |
 | **Session** | One conversation of a client's, kept on one DECK server, holding at most one lease. | Client | D186, D188, D189, D274, D275, D299, D318, D323, D326, D329 |
 | **Held lease** | The lease a session holds, with its DECK server, profile and model. | Session | D231, D275, D317, D326, D334 |
 | **Lease request** | A session's wait for a lease, with its candidate profiles. | Session | D214, D229, D264, D285, D295, D315, D323, D330, D337 |
@@ -196,7 +204,7 @@ An entity's id is a UUID v7, generated by the database; DEALER makes a lease's. 
 | **DECK server** | DEALER's record of a server: name, type, address, the name of its key's file, and its lease list's version. | Company | D206, D208, D280 |
 | **Usage record** | What one attempt or idle lease used and cost, or a correction, with its outcome, who paid, through which group, and the budgets it was charged to. | Client | D184, D198, D227, D269, D305, D309, D319, D337 |
 | **Exchange rate** | A currency's ECB reference rate for a day. | Company | D184, D267, D331 |
-| **Audit entry** | Who changed which entity, how and when. | Company | D278, D289, D338 |
+| **Audit entry** | Who changed which entity, how and when. | Company | D278, D289, D338, D342 |
 | **DEALER settings** | The company currency DEALER was first started with, and the catalogue's version. One row. | Company | D267, D280 |
 
 A request carries its instance and an `alive_until` that the instance keeps moving forward. When it expires, because its
@@ -215,7 +223,7 @@ Every DECK deployment is one server with its own database, so everything below b
 | **DECK limit** | The company's budget with the provider, the provider's rate limit, or a cap on a shared machine, on the server, one account or one worker. | D183, D205, D226, D247 |
 | **DECK limit counter** | What a DECK limit has used and holds in one period or time slot, or a RATE limit's bucket. | D226, D268, D300 |
 | **Model catalogue copy** | The real model definitions, which DEALER pushes to the server. | D199, D281 |
-| **Model profile** | One model definition served one way on this server, with its dated prices, loading and wake times, its speeds per number of workers, and, on a local server, its engine and memory. | D200 to D203, D248, D249, D270, D272, D324, D331 |
+| **Model profile** | One model definition served one way on this server, with its dated prices, loading and wake times, its speeds per number of workers, and, on a local server, its engine and memory. | D200 to D203, D248, D249, D270, D272, D324, D331, D339 |
 | **Worker** | One physical unit of a local server, such as a BC-250 board or the Mac, with its memory, engines, engine keys and power figures. | D202, D247, D249, D270, D296, D298, D313, D320 |
 | **Model instance** | A running copy of a model on a local server, with its workers, its address and its last use. | D298, D320, D328 |
 | **Lease cap** | The most leases the server grants at once on a definition and everything below it. | D202 |
@@ -245,7 +253,8 @@ the API definitions.
 | **Grant** | One access of one kind in an access policy. | |
 | **Model rule** | Which models a budget covers. | No rules means every model |
 | **Fingerprint** | The chained, keyed SHA-256 hashes of a session's last prompt and answer, over the items of their Chat Completions form. | 32 bytes per item |
-| **Quantisation** | A variant's format, as its provider names it, and its bits per weight. | Both optional |
+| **Quantisation** | A variant's format, as its provider names it, and its bits per weight. A virtual model's bits are a minimum. | Both optional |
+| **Size** | How many parameters a model has, or the range a virtual model accepts. | In billions, more than zero; either end of a range is optional |
 | **Speed point** | Prefill and decode tokens per second at a context size, on a number of workers, quiet or busy. | |
 | **Token prices** | The price of a million input, cached input and output tokens, with their currency. | |
 | **Token counts** | Input, output and cached tokens of a request. | Tokens count input plus output, cached included |
@@ -255,7 +264,7 @@ the API definitions.
 | Enum | Values |
 |---|---|
 | `ClientType` | USER, AGENT |
-| `AdminRole` | ADMIN |
+| `Role` | ADMIN, AUDITOR |
 | `LifecycleState` | ACTIVE, DISABLED, DELETED |
 | `LoginType` | API_KEY, OAUTH2 |
 | `LoginState` | ACTIVE, REVOKED (expiry follows from the date) |
@@ -287,7 +296,7 @@ the API definitions.
 
 Entities and value objects with their cardinalities. The stereotype says which service owns each one. Owner and parent
 are attributes here; the entity diagram (§10) draws them. A budget policy with no parent is a company budget. Only
-users have an admin role, or an identity provider their account is to be linked through. A model's attributes are facts;
+users have a role, or an identity provider their account is to be linked through. A model's attributes are facts;
 a virtual model's are criteria. An audit entry's actor is a client in DEALER, and an identity provider's subject in DECK.
 
 ```mermaid
@@ -299,7 +308,7 @@ classDiagram
     ClientName name
     String? description
     ClientType type
-    AdminRole? adminRole
+    Role? role
     Email? email
     Instant? lastSeenAt
     LifecycleState state
@@ -368,6 +377,7 @@ classDiagram
     Group? parent
     Boolean isDefault
     Money memberLimitPerDay
+    Money? headLimitPerDay
     LifecycleState state
   }
   class Membership {
@@ -404,11 +414,16 @@ classDiagram
     ModelKind kind
     ModelDefinition? parent
     String? weights
+    Size? size
+    Boolean? sizeEstimated
     Architecture? architecture
     Set~Capability~ capabilities
     Quantisation? quantisation
     Boolean? mtp
+    Boolean? uncensored
     Integer? minContextWindow
+    Money? maxStandardCost
+    BigDecimal? minAceScore
     LifecycleState state
   }
   class BudgetPolicy {
@@ -566,6 +581,7 @@ classDiagram
     String? engine
     MemorySize? memory
     List~SpeedPoint~ speeds
+    BigDecimal? aceScore
     Integer failures
     Instant? avoidUntil
     LifecycleState state
@@ -659,6 +675,7 @@ classDiagram
   Client "1" -- "0..*" Membership
   Group "1" -- "0..*" Membership
   Client "0..*" -- "0..*" Group : excluded from
+  Client "0..*" -- "0..*" Group : heads
   Client "0..*" -- "0..*" AccessPolicy : has
   Group "0..*" -- "0..*" AccessPolicy : has
   AccessPolicy "1" *-- "1..*" Grant
@@ -841,17 +858,19 @@ checks them.
 - A login is linked by email only to a user who has never had an OAuth2 login, revoked ones included, or whom an admin has
   let be linked again, through the identity provider the admin chose, which must have verified the email. Linking again works
   once, and revokes the user's earlier OAuth2 logins.
-- Only a user is an admin. The last active, unblocked admin with a usable OAuth2 login can't be removed, disabled, deleted
-  or blocked, checked under a lock. Changing anything needs the management permission.
+- Only a user is an admin or an auditor, never both. The last active, unblocked admin with a usable OAuth2 login can't be removed, disabled, deleted
+  or blocked, checked under a lock. Changing anything, or acting as a head or an auditor, needs the management permission.
 
 **Group mapping.** It names an identity provider from the configuration and one of its groups, and links them to a
 DEALER group. Identity providers are configuration: each has a name, an issuer of its own and an audience, and creating
 users at their first sign-in is off until switched on. DEALER won't start if its tables name a provider that's neither
 configured nor retired, and retiring one ends the memberships it gave.
 
-**Group**, with its links to policies and its members' personal limits.
+**Group**, with its links to policies, its heads and its members' personal limits.
 - It always has a default per-member limit, of zero or more. A member has at most one personal limit in it, which replaces
   the default.
+- Only users are heads. A head of a group is one of the groups below it too, gives no member a personal limit above the
+  group's maximum for heads, which an admin sets, and never changes their own.
 - At most one parent and no cycles, checked on save under a lock.
 - Exactly one group is the default group; deleting it means choosing another first. A user, or an agent without an owner,
   with no membership counts as being in it; this is worked out, not stored.
@@ -879,8 +898,9 @@ so two requests can't both take the last of it.
 
 **Model definition**, with its capabilities.
 - A tree with no cycles. Its parent and kind never change, and its kind is set at the top and inherited. Only a
-  top-level real model has weights, an architecture and capabilities, which its variants can't change; a virtual
-  definition's children may add any criterion. Only a virtual definition has a minimum context window. The whole
+  top-level real model has weights, a size, an architecture and capabilities, which its variants can't change; a virtual
+  definition's children may add any criterion. A variant of an uncensored model is uncensored too. Only a virtual definition
+  has a range of sizes, a minimum context window or ACE score, or a maximum cost. The whole
   catalogue shares one version.
 - Its name is unique in the catalogue. It can't be deleted while it has live children, or while a grant or budget
   rule names it. Deleting is soft: DECK keeps a tombstone while a profile, DECK limit or lease cap names it, and nothing
@@ -1029,7 +1049,7 @@ are always read from the primary, and a request joins a session only if it's sti
 
 ### Getting a lease
 
-1. The candidates are the profiles the client may use and some branch can pay for, each with its own priority, worked out again each time. A candidate's context window must hold the prompt and the answer, it must have the capabilities the request uses, such as VISION for images or TOOL_CALLING for tools, and its DECK limits must have room, or will before the queue's time limit. One that keeps failing is left out while another remains. With none, DEALER refuses the request.
+1. The candidates are the profiles the client may use and some branch can pay for, each with its own priority, worked out again each time. A candidate's context window must hold the prompt and the answer, it must have the capabilities the request uses, such as VISION for images or TOOL_CALLING for tools, and its DECK limits must have room, or will before the queue's time limit. An uncensored model is a candidate only if the request names it, or a virtual model that asks for uncensored ones. One that keeps failing is left out while another remains. With none, DEALER refuses the request.
 2. The lease its session has, if it's on a candidate. Otherwise a free lease on the model the conversation is already using, trying the DECK server it was last on first.
 3. A free lease on the cheapest candidate that has one, by the estimate DEALER would hold. Between equally cheap ones, the server and model of whichever of the company's sessions shares the longest prefix with the request, since its prompt may be cached there.
 4. A handover from another session of the same client that has nothing in flight.
@@ -1066,20 +1086,21 @@ The invariants that must always hold, by topic.
 
 - One company per deployment, and no tenants. If DEALER + DECK is ever offered as a service, each customer gets a deployment of its own.
 - The company's name, currency, time zone and identity providers are configuration. DEALER remembers the currency, and won't start if it changes. The time zone is best set before the first start, since changing it starts every period afresh.
-- Only users are admins, and only admins grant the role. Like any change, an admin's needs an OAuth2 sign-in with the management permission: a request made with an API key, or with an agent's sign-in, never has it.
+- Only users are admins or auditors, and only admins give either role. Like any change, an admin's needs an OAuth2 sign-in with the management permission: a request made with an API key, or with an agent's sign-in, never has it.
 - A deployment's first admins come from Flyway migrations of its own, which run once each and have a history table of their own. They're kept in a private repository, with a second person's approval.
-- Admins manage everything in DEALER. They manage provider accounts, DECK limits and prices on each DECK server itself (#143), so a provider's secret never passes through DEALER. Each DECK server recognises admins by a group in the identity provider's token, so a new admin is added to that group as well as in DEALER, and DEALER reminds whoever removes one to take them out of it. Changing anything on a DECK server also needs the management permission and a token meant for DECK, so an agent with an admin's ordinary sign-in can't.
+- Admins manage everything in DEALER. They manage provider accounts, DECK limits and prices on each DECK server itself (#143), so a provider's secret never passes through DEALER. Each DECK server recognises admins by a group in the identity provider's token, so a new admin is added to that group as well as in DEALER, and DEALER reminds whoever removes one to take them out of it. Changing anything on a DECK server also needs the management permission and a token meant for DECK, so an agent with an admin's ordinary sign-in can't. Auditors have a group of their own there.
+- An auditor reads everything in DEALER and on DECK servers except secrets, with the management permission, and changes nothing that isn't their own.
 - There can be several admins. The last active, unblocked one with a usable OAuth2 login can't be removed, checked under a lock in the same transaction as any role change, disabling, deletion or blocking.
-- Every change is recorded: who made it, what changed and when, with people by id only. The records are kept 24 months by default. Searching the records comes in v3 (#142).
+- Every change is recorded: who made it, what changed and when, with people by id only. The records are kept 24 months by default. Admins and auditors can list them by date; searching them comes in v3 (#142).
 
 ### What users may do themselves
 
 - Create and revoke their own API keys. Revoking one stops its answers within seconds.
 - Manage the agents they own, and create agents if a policy grants it.
 - Restrict their agents and subagents, with policies and caps they write and attach to their own agents, or to themselves for their subagents. They can change only those, and they're deleted with them.
-- See their own usage, and what's left of their budgets.
+- See their own usage, what's left of their budgets, and what they and their agents may use, and why.
 - Every change needs the management permission, so a stolen API key can't be used to create more.
-- Everything else, such as groups, models, budgets and what people may use, is for admins.
+- Everything else, such as groups, models, budgets and what people may use, is for admins, apart from what a head may do.
 
 ### Owners
 
@@ -1105,6 +1126,15 @@ The invariants that must always hold, by topic.
 - An admin can't remove a membership that came from an identity provider, but can exclude a client from a group, and so from the groups below it. That applies at once, whatever the provider says, until an admin lifts it.
 - A user, or an agent without an owner, that's in no other group counts as being in the default group, however it lost its last one, and leaves it on joining another. In a new deployment its default per-member limit is zero, so someone in no other group can't spend anything until an admin raises it.
 
+### Heads of groups
+
+- An admin can make users the heads of a group, and so of the groups below it. A group can have several heads or none, and a head needn't be a member.
+- A head sees, for those groups, what's left of their caps and of their members' daily limits, who's in them, what each member may use and why, and what each spends a day, by agent and model. They see totals, never single requests, and only what those groups paid for.
+- A head can give a member a personal limit, change it or remove it, but not their own, up to the maximum an admin has set for the group. With none set, they can't. Every other limit still applies.
+- A head is warned about those groups' caps as admins are about company budgets.
+- A head can't change members, policies or budgets.
+- Acting as a head needs the management permission, so an API key or an agent's sign-in never can.
+
 ### Access policies
 
 - Access policies only add: a client may use whatever any of its policies in force grants, and no policy takes away what another grants. Only subagent policies, and an agent's own, restrict.
@@ -1116,13 +1146,14 @@ The invariants that must always hold, by topic.
 - With no access policy, a client may use nothing. There's no default policy.
 - A company-wide policy, switched on by admins, applies to everyone. A policy linked to no one applies to no one, so a forgotten link never grants access to everyone.
 - A policy's `company_wide` and `for_subagents` switches are set when it's created and never change, so a policy that restricts can't become one that grants.
+- The access view shows what a client may use, at which priority and through which policies and groups, or why it may not use a model. The code that decides requests works it out, so the two never disagree. Admins and auditors see anyone's, heads their members', and users their own and their agents'.
 - A policy in use can't be deleted.
 
 ### Budgets
 
 - No company budget, or no access policy, always means no use. A request must fit every company budget that covers its model: a disabled one has no room until an admin enables or deletes it. Budgets have no start or end dates. Limits below the company budget only restrict: a group without a cap may spend the whole company budget, within its members' daily limits, and the admin screens show which groups have none.
 - Every group has a default per-member limit, set when it's created: an amount of money a day for each member and their agents, from the moment they join. It applies to those who pay through the group, users and agents without an owner, and it's the group they're directly in that counts, not those above it.
-- An admin can give one member a personal limit in a group, higher or lower, which replaces the default. Nothing else does: a cap, such as £500 a month, is a further limit, and the member has to fit within all of them.
+- An admin, or a head up to a maximum, can give one member a personal limit in a group, higher or lower, which replaces the default. Nothing else does: a cap, such as £500 a month, is a further limit, and the member has to fit within all of them.
 - A member's daily limits in several groups add up, since each is that group's own money. A group that shouldn't pay for its members gets zero.
 - Company budgets are at the top. Every other budget caps one named budget above it, and has exactly one holder, a client or a group. It applies until it's deleted, and only while its holder, or an agent's owner, is in the group that holds the budget above it.
 - Each limit has its own renewal, and a budget can have one limit per kind, renewal and period, such as £1,000 a month and £50 a day. A cap takes its parent's model rules, not its renewal.
@@ -1141,7 +1172,7 @@ The invariants that must always hold, by topic.
 - A request stays charged to the budgets that covered it, even if the client later moves to another group. Its usage record names the client and the group that paid. Only the attempt that served it is charged to the client.
 - When DEALER, DECK, a board or the provider fails, the client and their group aren't charged, since they'd pay again when they retry; the cost counts against the company budgets. A client who cancels, loses access or has their login revoked pays for what was used. A request DECK says it never had costs nothing. A cost DECK hasn't reported after a day is charged at the estimate, marked as one.
 - An admin can correct a wrong charge with a usage record that has an amount and a reason. It counts in the period of the record it corrects, which never changes.
-- Admins are warned when a company budget or a DECK limit is 80% spent, rate limits and holds aside, or the first time one has no room for a request before that, once until it renews or is raised (#150). Other warnings, and thresholds the admins can change, come in v3 (#145).
+- Admins are warned when a company budget or a DECK limit is 80% spent, rate limits and holds aside, or the first time one has no room for a request before that, once until it renews or is raised (#150). A group's heads are warned about its caps in the same way. Other warnings, and thresholds the admins can change, come in v3 (#145).
 
 ### DECK, money and secrets
 
@@ -1157,12 +1188,14 @@ The invariants that must always hold, by topic.
 ### Models
 
 - Model definitions form a tree with no depth limit and no cycles. A definition's kind, MODEL or VIRTUAL, is set at the top and inherited by every child.
-- Only a top-level real model has weights, an architecture and capabilities. A variant adds named fields (quantisation, MTP, and new kinds as needed) and can't change what it inherits; a virtual definition's children may add any criterion.
+- Only a top-level real model has weights, a size, an architecture and capabilities. A variant adds named fields (quantisation, MTP, and new kinds as needed) and can't change what it inherits; a virtual definition's children may add any criterion.
 - A definition's parent and kind never change. To move a model, create a new definition.
 - A DECK server never replaces its catalogue with an older one. If it holds a newer one, because DEALER was restored from a backup, it answers with its version, and DEALER moves past it.
-- A request may name a definition at any level. Any profile linked to it or below it can serve it, a variant's own variants included, but never a sibling or the parent.
+- A request may name a definition at any level. Any profile linked to it or below it can serve it, a variant's own variants included, but never a sibling or the parent, nor an uncensored one, unless the definition named is uncensored itself.
 - A profile links to the most specific definition its server knows. Two DECK servers serve the same model when their profiles link to the same definition.
-- A virtual model covers a real one when the real one has every attribute it sets, and its profile offers at least its minimum context window. An attribute a model doesn't record never matches.
+- A virtual model's criteria are all optional, and what it doesn't set, any model meets. It covers a real model that has the architecture, the MTP setting, the quantisation format and all the capabilities it sets, a size in its range and at least its bits per weight, on a profile with at least its context window and ACE score, where a standard answer costs no more than its maximum. What a model or a profile doesn't record never matches, so an admin can enter an estimated size.
+- For uncensored models, not set means no: one serves only a request that names it, or a virtual model that asks for uncensored ones. So none answers an ordinary request because it's the cheapest.
+- What a standard answer costs is worked out by DECK for each profile, from the lengths in DEALER's configuration, so a price that rises can take a model out of a virtual model.
 - A budget rule on a virtual model matches requests that named it; a rule on a model or variant matches the serving model.
 - A disabled definition can't be requested, nor anything below it, and the sessions using it end. DECK limits and lease caps name only real definitions. Deleting one is refused while it has live children, or while a grant or budget rule names it; deletion is soft, and DECK keeps a tombstone while a profile, DECK limit or lease cap names it.
 
@@ -1213,7 +1246,7 @@ The invariants that must always hold, by topic.
 ### Profiles
 
 - A profile serves one definition on one DECK server, the most specific one the server knows. Its definition and context window never change; serving something else is a new profile.
-- DEALER sees a profile's id, name, definition, context window, speeds, quote, prices, concurrency, readiness, loading time, lease reductions and free leases, and whether it keeps failing. The upstream model name, engine, memory, workers and power draw stay inside DECK. DEALER keeps no copy of profiles; each instance caches them for a few seconds.
+- DEALER sees a profile's id, name, definition, context window, speeds, quote, prices, concurrency, readiness, loading time, lease reductions and free leases, its ACE score, what a standard answer costs, and whether it keeps failing. The upstream model name, engine, memory, workers and power draw stay inside DECK. DEALER keeps no copy of profiles; each instance caches them for a few seconds.
 - Readiness, free leases, lease reductions and the quote are worked out as the server runs, not stored.
 - On a local server, a profile says which engine it needs and how much memory in total, never which workers or how many. A model that should have a worker to itself asks for all its memory. An external profile has an optional maximum concurrency.
 - A worker runs as many model instances as its memory allows, of different models or of the same one, and DECK starts another when there's room. In v1 each serves one lease at a time.
@@ -1232,7 +1265,7 @@ The invariants that must always hold, by topic.
 - A client session id is at most 200 characters and unique among the client's open sessions.
 - A session has no priority, budget or login of its own. Its priority comes from its client's access policies.
 - A request that asks for a model its session's lease can't serve is a switch of model if it continues the conversation. Otherwise it goes to a side session, with a lease of its own and the same access and budgets. A subagent's side session follows the subagent policies too.
-- A conversation stays on the model it's using if that has a free lease and can serve the request, on the DECK server it was last on if possible, since its prompt may still be cached there. Otherwise it gets the cheapest candidate that's free. Nothing compares the models' quality, so admins keep weak models out of a virtual model.
+- A conversation stays on the model it's using if that has a free lease and can serve the request, on the DECK server it was last on if possible, since its prompt may still be cached there. Otherwise it gets the cheapest candidate that's free. The cheapest may be weak, so admins keep weak models out of a virtual model, for example by size or ACE score.
 - A session is idle only when every session below it is too, so a parent waiting for its subagents stays open. That doesn't keep its lease.
 - A session ends when the client closes it, when it's idle for longer than the session idle time, when its parent ends, when its client is deleted, or is blocked or disabled other than for inactivity, or when the client may no longer use its model.
 - An agent may send back DEALER's own session id, which names that session for that client only.
@@ -1250,7 +1283,7 @@ The invariants that must always hold, by topic.
 
 ### Deletion
 
-- Deleting a client revokes its logins, ends its sessions at once, and deletes its caps, its personal limits, its links to policies and the agents it owns, at every level.
+- Deleting a client revokes its logins, ends its sessions at once, and deletes its caps, its personal limits, its links to policies, its place as a head of groups and the agents it owns, at every level.
 - A group can't be deleted while it has members or child groups, nor the default group until another is chosen. Its mappings and caps go with it.
 - An access policy can't be deleted while it's in use, nor a budget while it has admins' caps below it; users' caps there go with it.
 - Deleting a model definition is soft (see Models). A DECK server can't be deleted while a grant or budget rule names it, nor while it holds leases. Nor can a profile, a provider account or a worker that has a lease.
@@ -1263,12 +1296,12 @@ Each entity has one service as its source of truth, and the other never changes 
 
 **DEALER**
 
-- Clients, their owners and admin roles
+- Clients, their owners and their roles
 - DECK servers: their names, types, addresses and key files
 - Requests with their holds and attempts, lease requests with their candidates, and evictions
 - Logins
 - Group mappings (identity providers are configuration)
-- Groups with their default and personal limits, and each client's memberships and exclusions
+- Groups with their heads and their default and personal limits, and each client's memberships and exclusions
 - Access policies and their grants
 - Budget policies: company budgets and caps, with their limits, counters and model rules
 - The model catalogue
@@ -1308,7 +1341,7 @@ copy of DEALER's model catalogue.
 
 ```plantuml
 @startuml dealer-deck-domain-model
-' DEALER + DECK domain model (2026-12-08, round 52): entities, keys and relationships.
+' DEALER + DECK domain model (2026-12-08, round 53): entities, keys and relationships.
 ' One company per deployment (D217): there are no tenants, and no organisation entity.
 ' Every mutable root also has a version, and every table the timestamps it needs (D240, D280), left out here.
 ' Every id is a UUID v7, and DEALER makes a lease's. Names are unique, ignoring case, among entities of their kind in the deployment that aren't deleted.
@@ -1341,7 +1374,7 @@ package "DEALER" {
     * type : USER | AGENT
     * state : ACTIVE | DISABLED | DELETED
     owner_id : uuid <<FK client, agents only; null for a company agent>>
-    admin_role : ADMIN <<users only>>
+    role : ADMIN | AUDITOR <<users only>>
     email : text <<users, unique among those not deleted; verified at the first sign-in>>
     last_seen_at : timestamptz <<users, through the identity provider>>
     disabled_reason : ADMIN | INACTIVITY
@@ -1360,11 +1393,18 @@ package "DEALER" {
     * kind : MODEL | VIRTUAL <<set at the top, inherited>>
     parent_id : uuid <<FK model_definition>>
     weights : text <<top-level models only>>
+    size_billions : numeric <<models: top level only; its parameters>>
+    size_estimated : boolean <<likewise>>
+    min_size_billions : numeric <<VIRTUAL only>>
+    max_size_billions : numeric <<VIRTUAL only>>
     architecture : DENSE | MOE <<models: top level only>>
     quantisation_format : text
-    bits_per_weight : numeric
+    bits_per_weight : numeric <<VIRTUAL: at least>>
     mtp : boolean
+    uncensored : boolean <<null means no>>
     min_context_window : integer <<VIRTUAL only>>
+    max_standard_cost : numeric <<VIRTUAL only, the company currency>>
+    min_ace_score : numeric <<VIRTUAL only>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -1442,6 +1482,7 @@ package "DEALER" {
     parent_id : uuid <<FK client_group; null for a department>>
     * is_default : boolean <<exactly one; holds clients in no other>>
     * member_limit_per_day : numeric <<the default, in the company currency; 0 or more>>
+    head_limit_per_day : numeric <<the highest personal limit a head may give; null if none>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -1459,6 +1500,11 @@ package "DEALER" {
     * group_id : uuid <<PK, FK; the groups below it too>>
     --
     * created_at : timestamptz
+  }
+
+  entity "group_head" as groupHead {
+    * group_id : uuid <<PK, FK client_group; the groups below it too>>
+    * client_id : uuid <<PK, FK; users only>>
   }
 
   entity "access_policy" as policy {
@@ -1821,7 +1867,7 @@ package "DECK" {
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
-    .. ACE results: to review with ACE's export ..
+    ace_score : numeric <<by hand in v1; the rest with ACE's export>>
   }
 
   entity "profile_speed" as speed {
@@ -1911,6 +1957,8 @@ client ||--o{ membership
 grp ||--o{ membership
 client ||--o{ exclusion
 grp ||--o{ exclusion
+client ||--o{ groupHead
+grp ||--o{ groupHead
 grp |o--o{ grp : parent of
 grp ||--o{ mapping
 policy ||--|{ grant
