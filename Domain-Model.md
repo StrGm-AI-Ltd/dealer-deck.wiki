@@ -1141,7 +1141,7 @@ The invariants that must always hold, by topic.
 - A request stays charged to the budgets that covered it, even if the client later moves to another group. Its usage record names the client and the group that paid. Only the attempt that served it is charged to the client.
 - When DEALER, DECK, a board or the provider fails, the client and their group aren't charged, since they'd pay again when they retry; the cost counts against the company budgets. A client who cancels, loses access or has their login revoked pays for what was used. A request DECK says it never had costs nothing. A cost DECK hasn't reported after a day is charged at the estimate, marked as one.
 - An admin can correct a wrong charge with a usage record that has an amount and a reason. It counts in the period of the record it corrects, which never changes.
-- Admins are warned when a company budget or a DECK limit is 80% spent, rate limits aside. Other warnings, and thresholds the admins can change, come in v3 (#145).
+- Admins are warned when a company budget or a DECK limit is 80% spent, rate limits and holds aside, or the first time one has no room for a request before that, once until it renews or is raised (#150). Other warnings, and thresholds the admins can change, come in v3 (#145).
 
 ### DECK, money and secrets
 
