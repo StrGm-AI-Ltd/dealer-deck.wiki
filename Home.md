@@ -27,15 +27,15 @@ DECK's former repo is archived, and its issues moved here.
 - **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow: its language,
   entities, value objects, relationships, lifecycles, aggregates and invariants, and who owns what.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D353, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D354, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
 - [User stories](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/151), by type of user: what employees, agents, admins,
   department heads, auditors and operators want from DEALER + DECK
 - [Issues](https://github.com/StrGm-AI-Ltd/dealer-deck/issues), labelled by module (`module: api`,
-  `module: dealer`, `module: deck`, `module: dealer-ui`) and grouped into the milestones `v0.5`, `v1`, `v2` and
-  `v3`
+  `module: dealer`, `module: deck`, `module: dealer-ui`) and grouped into the milestones `v0.5`, `v1.0`, `v1.1`, `v2`
+  and `v3`
 - [Project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) with Release, Priority and Estimate
   fields
 
@@ -111,8 +111,10 @@ everything without being an admin, and anyone can see why they may or may not us
 
 A review of those stories, for a company with confidential work, added what mattered most to it (Design §13.41): confidential
 work never reaches an outside LLM provider, unless a policy, the person's team and their key all allow it. DEALER runs in AWS and
-reaches the company's own boards through a reverse proxy, v1 gets a website and alerts, and a new model starts on trial. Next,
-the code is refactored to match the model, one step per commit.
+reaches the company's own boards through a reverse proxy, v1 gets a website and alerts, and a new model starts on trial.
+
+v1 is split in two (Design §13.42): v1.0, the first version a company could really use, has 98 of the 144 stories, and v1.1
+has 33. Next, the code is refactored to match the model, one step per commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the

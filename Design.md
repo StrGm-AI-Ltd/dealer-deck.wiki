@@ -1219,7 +1219,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D67 | 2026-11-24 / 11 | Two separate public repos, `StrGm-AI-Ltd/dealer` and `StrGm-AI-Ltd/deck`, Apache-2.0, created 2026-11-24 | **operator:** DEALER + DECK is StrGm AI Ltd's second product. Public and Apache-2.0, matching ACE | §5.1 |
 | D68 | 2026-11-24 / 11 | ACE benchmarks DEALER's `auto` against the best single setup, aiming at "the same functional score at X% lower cost"; design and timeline adjusted | **operator:** adopted from the author's planning notes, the strongest evidence for the design | §13 |
 | D69 | 2026-11-24 / 11 | v0.5 = the hackathon release, built 2026-11-25, with the demo moment and the mock DECK | **operator:** adopted from the author's planning notes| §13 |
-| D70 | 2026-11-24 / 11 | Time-boxing: v0.5 (hackathon) first, then v1 = the first fully working prototype | **operator:** agreed | §13 |
+| D70 | 2026-11-24 / 11 | Time-boxing: v0.5 (hackathon) first, then v1 = the first fully working prototype *(round 55: v1.0, then v1.1, D354)* | **operator:** agreed | §13 |
 | D71 | 2026-11-24 / 11 | Pitch and description: "infrastructure for agent fleets"; pitch the combination; name the prior art (LiteLLM, llm-d, Pi's router extensions) | **operator:** adopted from the author's planning notes | §14 |
 | D72 | 2026-11-24 / 12 | ACE results reach the model cards by a hand-run export step | **analysis (accepted)** | §5.1 |
 | D73 | 2026-11-24 / 12 | v0.5 = only features deliverable in 6 hours of hackathon time, chosen for the most value to the judges | **operator:** the hackathon's real time budget | §13 |
@@ -1503,6 +1503,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D351 | 2026-12-08 / 54 | For v2: an existing chat website, connected so that people sign in as themselves and their limits and the three checks apply (EM24); a check of what goes outside for passwords, customer data and words the company chooses, which keeps a request inside (PM14); and, before a policy is saved, who it would let send work outside (PM13). The last two are safety nets, never the main protection, since such checks miss things (amends D344) | **analysis (accepted)** | §13.41 |
 | D352 | 2026-12-08 / 54 | Fewer surprises, in v1 (EM9, EM16, EM18): the website shows roughly how long the queue will take; people are reminded before 14 days without signing in stop their keys, and warned when 80% of their daily limit is spent. People are told by email, since a shared channel doesn't reach one person (amends D325, D336) | **analysis (accepted)** | §13.41 |
 | D353 | 2026-12-08 / 54 | Smaller changes from the review. A refusal says whom to ask, set in configuration (EM15). In v2, an external server's record says what its provider does with the text it's sent (EM17), DEALER asks the identity provider daily who still works there (UM9), and change records are copied to the company's own log system, where whoever runs the database can't change them (AU12). Falling back to another model when a budget runs out is in v1, since D295 already leaves out what no budget can pay for; only saying so in the answer stays in v3 (EM19, dealer#146). Rejected: production inside the company's own network only (D345 instead); conversations that never move outside (the key does that, and everyday work can overflow); a wait before paying a provider (a maximum cost does most of it, D339); keys tied to one group, again; and AWS machines counting as outside (amends D185, D325) | **analysis (accepted)** | §13.41 |
+| D354 | 2026-12-08 / 55 | v1 is split in two (dealer#32): 98 of dealer#151's stories in v1.0, the first version a company could really use, and 33 in v1.1. Waiting for v1.1: several copies of DEALER, so v1.0 runs one and a crash or an upgrade interrupts everyone for a few minutes; department budgets and heads of groups (D341); separate rules for agents and subagents (D258, D259), so an agent has its owner's access and daily limit; limits other than money; personal alerts (D347, D352); several accounts per provider, electricity and idle costs (D249), caps on leases and shared machines, so a local model has a fixed price; and the capacity endpoint (dealer#149), dates on policies, work that can't be interrupted, the access view (D343), corrections, ACE scores, erasing personal data and the expected wait. They all stay in the model. dealer#141 and dealer#147 join v1.0, which can't work without them (amends D70) | **analysis (accepted)** | §13.42 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3404,7 +3405,26 @@ overflowed to a provider when the boards were busy.
 **What can't be recorded later (D350).** Finance's question, whether the boards were worth buying, only needs an answer in v2.
 Two of the figures behind it are recorded from v1, because no one could work them out afterwards.
 
-**Next:** the code is refactored to match the model (D172), starting with dealer#128. The operator has put off planning it.
+**Next:** v1's scope was settled; §13.42 records it.
+
+## 13.42 What's in v1 (fifty-fifth round, 2026-12-08)
+
+v1's scope had been "proposed" since November (dealer#32), and by now 130 of dealer#151's 144 stories were planned for it. The
+operator agreed to split it (D354): 98 stories in v1.0, the first version a company could really use, and 33 in v1.1.
+
+What decided where a story goes is whether a company with confidential work could manage without it for a while. Keeping that
+work inside, signing in, policies, budgets, the boards, the website, alerts for admins and auditors stay in v1.0. Auditors
+stay because reading everything and changing nothing touches every endpoint, so it's easier to build in than to add
+(*inference*).
+
+**One copy of DEALER.** Several copies sharing one queue is probably the hardest part of the design (*inference*), and a few
+hundred people can live with a few minutes' interruption. v1.0 still keeps its state in the database, as designed, so copies
+can be added without a redesign.
+
+Nothing leaves the model: what waits is designed, and is built later.
+
+**Next:** v1.0's issues are checked against the model, then the code is refactored to match it (D172), starting with
+dealer#128. The operator has put off planning it.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
