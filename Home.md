@@ -27,7 +27,7 @@ DECK's former repo is archived, and its issues moved here.
 - **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow: its language,
   entities, value objects, relationships, lifecycles, aggregates and invariants, and who owns what.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D256, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D281, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -69,7 +69,7 @@ provider accounts; access policies made of grants; and budget policies made of l
 budget. Everything fails closed. Sessions are settled
 too (Design §13.28): a session id is optional, and DEALER finds a session without one by a fingerprint of its last
 prompt and answer, so its requests keep going to the DECK server that holds its prefix cache; subagents get sessions of
-their own, recognised by their agents' markers or by their parent's handover, with policies from a designated agent.
+their own, recognised by their agents' markers or by their parent's handover.
 DEALER is to serve Anthropic Messages and OpenAI Responses as well as Chat Completions (dealer#147). Models are
 settled too (Design §13.29): DEALER's catalogue is a tree of model definitions, with variants such as quantisations
 below each model, and virtual models such as `auto-65k` are definitions that match models by their attributes. So are
@@ -85,7 +85,12 @@ own LLM providers and hardware, with no tenants; a deployment per customer would
 service. The review also added several DEALER instances sharing one database, a heartbeat that lists DEALER's leases,
 holds and counters for budgets, rate limits as token buckets, per-attempt usage records, admin rights only through the
 company's sign-in, costs for idle leases on local hardware, and a capacity endpoint for clients that route their own
-work (dealer#149). Next, the code is refactored to match the model, one step per commit.
+work (dealer#149).
+
+A second expert review is settled too (Design §13.36). Access policies now only add to what someone may use, and policies
+for subagents restrict it. DECK chooses which boards run a model, from their free memory, and reports how many leases it
+has and how fast they'd run. A request's budget survives a crash, managing DEALER needs a permission no agent has, and
+every change is recorded from v1. Next, the code is refactored to match the model, one step per commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
