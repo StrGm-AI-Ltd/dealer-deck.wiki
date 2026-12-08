@@ -24,10 +24,10 @@ One monorepo with six modules:
 DECK's former repo is archived, and its issues moved here.
 
 ## Pages
-- **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow: its language,
-  entities, value objects, relationships, lifecycles, aggregates and invariants, and who owns what.
+- **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow, one topic at a time: its
+  language, its tables and the rules that must always hold.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D354, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D365, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -114,7 +114,10 @@ work never reaches an outside LLM provider, unless a policy, the person's team a
 reaches the company's own boards through a reverse proxy, v1 gets a website and alerts, and a new model starts on trial.
 
 v1 is split in two (Design §13.42): v1.0, the first version a company could really use, has 98 of the 144 stories, and v1.1
-has 33. Next, the code is refactored to match the model, one step per commit.
+has 33.
+
+The model was then simplified without losing a feature (Design §13.43): 48 tables instead of 53, and a page rewritten by
+topic, a little over half as long. Next, the code is refactored to match the model, one step per commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
