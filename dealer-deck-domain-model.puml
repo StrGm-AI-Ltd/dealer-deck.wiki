@@ -27,7 +27,7 @@ package "DEALER" {
   entity "client" as client {
     * id : uuid <<PK>>
     --
-    * name : text <<unique>>
+    * name : text <<unique per owner>>
     description : text
     * type : USER | AGENT
     * state : ACTIVE | DISABLED | DELETED
@@ -121,7 +121,7 @@ package "DEALER" {
     * name : text <<unique>>
     description : text
     parent_id : uuid <<FK client_group; null for a department>>
-    * is_default : boolean <<exactly one>>
+    * is_default : boolean <<exactly one; holds clients in no other>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
