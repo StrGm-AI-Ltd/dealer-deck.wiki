@@ -27,7 +27,7 @@ DECK's former repo is archived, and its issues moved here.
 - **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow: its language,
   entities, value objects, relationships, lifecycles, aggregates and invariants, and who owns what.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D322, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D338, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -98,8 +98,11 @@ to whoever made it. DECK keeps the room an eviction frees for the request that n
 a board with enough memory, and avoids what has just failed.
 
 A fourth review tightened those rules (Design §13.38): an admin can give one member a daily limit of their own, answers
-survive a short database outage, and people of the same priority take turns. Next, the code is refactored to match the
-model, one step per commit.
+survive a short database outage, and people of the same priority take turns.
+
+A fifth review found the model ready to build from (Design §13.39). A conversation stays on its model, or gets the cheapest
+one that's free; a model without a price isn't offered; and one colleague's many requests no longer hold everyone else up.
+Next, the code is refactored to match the model, one step per commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the

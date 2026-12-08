@@ -1,5 +1,5 @@
 @startuml dealer-deck-domain-model
-' DEALER + DECK domain model (2026-12-08, round 51): entities, keys and relationships.
+' DEALER + DECK domain model (2026-12-08, round 52): entities, keys and relationships.
 ' One company per deployment (D217): there are no tenants, and no organisation entity.
 ' Every mutable root also has a version, and every table the timestamps it needs (D240, D280), left out here.
 ' Every id is a UUID v7, and DEALER makes a lease's. Names are unique, ignoring case, among entities of their kind in the deployment that aren't deleted.
@@ -33,11 +33,12 @@ package "DEALER" {
     * state : ACTIVE | DISABLED | DELETED
     owner_id : uuid <<FK client, agents only; null for a company agent>>
     admin_role : ADMIN <<users only>>
-    email : text <<users, unique; verified at the first sign-in>>
+    email : text <<users, unique among those not deleted; verified at the first sign-in>>
     last_seen_at : timestamptz <<users, through the identity provider>>
     disabled_reason : ADMIN | INACTIVITY
     identity_provider : text <<users an admin creates: the one they link through>>
     linkable_until : timestamptz <<an admin lets them be linked again, once>>
+    last_lease_at : timestamptz <<its agents' too; its requests' waiting counts from here>>
     * created_at : timestamptz
     deleted_at : timestamptz
   }
@@ -77,10 +78,10 @@ package "DEALER" {
     * state : OPEN | ENDED
     end_reason : CLOSED | IDLE | PARENT_ENDED | CLIENT_UNAVAILABLE | ACCESS_ENDED
     last_deck_server_id : uuid <<FK; tried first>>
-    fingerprint : bytea <<HMAC, 32 bytes per item; deleted when it ends>>
+    fingerprint : bytea <<HMAC, 32 bytes per item; every hash is deleted when it ends>>
     last_hash : bytea <<indexed by client among open sessions>>
     prompt_hash : bytea <<indexed likewise, for retries>>
-    failed_prompt_hash : bytea <<refused if sent again soon after failing>>
+    failed_prompt_hash : bytea <<crashed engines or boards twice; refused for a short time>>
     failed_at : timestamptz
     delegation_hashes : bytea[] <<the tasks in its last answer>>
     * created_at : timestamptz
@@ -98,6 +99,7 @@ package "DEALER" {
     granted_at : timestamptz <<null until DECK grants it>>
     ready_at : timestamptz <<the minimum lease time starts here>>
     last_used_at : timestamptz <<the lease idle time starts here>>
+    * request_count : integer <<after one, 30 idle seconds are enough to take it>>
   }
 
   entity "login" as login {
@@ -195,8 +197,6 @@ package "DEALER" {
     holder_client_id : uuid <<FK client; a cap has exactly one holder>>
     holder_group_id : uuid <<FK client_group>>
     * for_subagents : boolean <<fixed; caps only, may have no holder>>
-    starts_at : timestamptz <<company budgets only>>
-    ends_at : timestamptz <<company budgets only>>
     * state : ACTIVE | DISABLED | DELETED
   }
 
@@ -218,7 +218,7 @@ package "DEALER" {
 
   entity "budget_counter" as counter {
     * budget_policy_limit_id : uuid <<PK, FK>>
-    * slot_start : timestamptz <<PK; the period, or one of 60 slots>>
+    * slot_start : timestamptz <<PK; the period, one of 60 slots, or the limit's creation>>
     --
     * used : numeric
     * held : numeric
@@ -236,7 +236,7 @@ package "DEALER" {
   entity "member_counter" as memberCounter {
     * group_id : uuid <<PK, FK client_group>>
     * client_id : uuid <<PK, FK>>
-    * day : date <<PK, in UTC>>
+    * day : date <<PK, in the company's time zone>>
     --
     * used : numeric
     * held : numeric
@@ -247,7 +247,7 @@ package "DEALER" {
     --
     * session_id : uuid <<FK, unique: one per session>>
     * requested_model_id : uuid <<FK model_definition>>
-    * enqueued_at : timestamptz <<kept when put back>>
+    * enqueued_at : timestamptz <<kept when put back; the row stays until its lease is ready>>
     * expires_at : timestamptz
     claimed_by : text <<a DEALER instance>>
     claimed_until : timestamptz
@@ -267,20 +267,21 @@ package "DEALER" {
     * session_id : uuid <<FK; counts its eviction budget, passed on by a handover>>
     * for_session_id : uuid <<FK session, whose request needs the room>>
     * requested_at : timestamptz
+    .. deleted if the lease is kept after all ..
   }
 
   entity "request" as request {
     * id : uuid <<PK, shared with DECK>>
     --
     * session_id : uuid <<FK>>
-    login_id : uuid <<FK>>
+    * login_id : uuid <<FK>>
     * state : WAITING | RUNNING | UNSETTLED <<over, its cost not known yet>>
     * protocol : CHAT_COMPLETIONS | RESPONSES | MESSAGES
     * requested_model_id : uuid <<FK model_definition>>
+    paying_client_id : uuid <<FK client; an agent's owner>>
     paying_group_id : uuid <<FK client_group>>
     member_hold : numeric <<on the member's daily limit in that group>>
     member_hold_day : date
-    deck_server_id : uuid <<FK, once sent>>
     * instance : text <<the DEALER instance holding the connection>>
     * alive_until : timestamptz <<past it, its instance has crashed>>
     * received_at : timestamptz <<kept when placed again>>
@@ -313,16 +314,17 @@ package "DEALER" {
     attempt : smallint <<REQUEST; null if never placed>>
     corrects_id : uuid <<CORRECTION: FK usage_record>>
     lease_id : uuid <<IDLE_LEASE: DECK's lease, unique with started_at>>
-    * client_id : uuid <<FK>>
+    client_id : uuid <<FK; null only if the company pays>>
     login_id : uuid <<FK>>
     session_id : uuid <<FK; not for a CORRECTION>>
     * paid_by : CLIENT | COMPANY <<CLIENT for at most one attempt>>
+    paying_client_id : uuid <<FK client; an agent's owner>>
     paid_through_group_id : uuid <<FK client_group>>
     deck_server_id : uuid <<FK; null if never placed>>
     requested_model_id : uuid <<FK model_definition, REQUEST>>
     served_model_id : uuid <<FK model_definition; null if never placed>>
     protocol : CHAT_COMPLETIONS | RESPONSES | MESSAGES <<REQUEST>>
-    outcome : COMPLETED | CLIENT_CANCELLED | CUT | FAILED <<REQUEST>>
+    outcome : COMPLETED | CLIENT_CANCELLED | CUT | EVICTED | FAILED <<REQUEST>>
     * input_tokens : bigint
     * output_tokens : bigint
     * cached_tokens : bigint
@@ -346,7 +348,7 @@ package "DEALER" {
     * deck_server_id : uuid <<FK>>
     * lease_id : uuid <<DECK's lease, no FK>>
     * started_at : timestamptz
-    * failed : boolean <<two, and the client gets an error>>
+    outcome : COMPLETED | CLIENT_CANCELLED | CUT | EVICTED | FAILED <<after two FAILED, the client gets an error>>
   }
 
   entity "usage_charge" as charge {
@@ -388,7 +390,7 @@ package "DEALER" {
     * at : timestamptz
     actor_id : uuid <<a client, no FK; null for DEALER itself>>
     * entity_kind : text
-    * entity_id : uuid <<no FK: entries outlive entities>>
+    entity_id : uuid <<no FK: entries outlive entities; the group's or server's of one without an id>>
     * action : CREATED | CHANGED | DISABLED | ENABLED | DELETED | PURGED
     before : jsonb <<never a secret, a name or an email of a person's>>
     after : jsonb <<likewise>>
@@ -411,7 +413,7 @@ package "DECK" {
   entity "electricity_price" as electricity {
     * valid_from : timestamptz <<PK, LOCAL>>
     --
-    * per_kwh : numeric
+    * per_kwh : numeric <<0 or more; without one, no model is offered>>
   }
 
   entity "audit_entry" as deckAudit {
@@ -429,7 +431,7 @@ package "DECK" {
     * secret_ref : text <<the store's name, never the secret>>
     * selection_order : integer
     * failures : integer <<in a row>>
-    avoid_until : timestamptz <<after a failure>>
+    avoid_until : timestamptz <<after several>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -438,6 +440,7 @@ package "DECK" {
   entity "deck_limit" as deckLimit {
     * id : uuid <<PK>>
     --
+    * name : text <<unique>>
     provider_account_id : uuid <<FK, EXTERNAL>>
     worker_id : uuid <<FK, LOCAL; neither for the whole server>>
     * kind : TOKENS | MODEL_TIME | MONEY | REQUESTS
@@ -477,9 +480,9 @@ package "DECK" {
     * output_tokens : bigint
     * cached_tokens : bigint
     * model_time : interval
-    * cost_amount : numeric <<the server's currency>>
-    * started_at : timestamptz
-    * ended_at : timestamptz
+    cost_amount : numeric <<the server's currency; once known>>
+    * started_at : timestamptz <<created here>>
+    ended_at : timestamptz <<completed here, then never changed>>
   }
 
 
@@ -504,6 +507,8 @@ package "DECK" {
     * upstream_model_name : text <<never leaves DECK>>
     engine : text <<LOCAL; never leaves DECK>>
     memory_bytes : bigint <<LOCAL, in total; DECK chooses the workers>>
+    * failures : integer <<in a row>>
+    avoid_until : timestamptz <<after several>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -522,7 +527,7 @@ package "DECK" {
 
   entity "profile_price" as price {
     * model_profile_id : uuid <<PK, FK>>
-    * valid_from : timestamptz <<PK>>
+    * valid_from : timestamptz <<PK; not in the past; without one in force, not offered>>
     --
     * input_per_million : numeric
     * cached_input_per_million : numeric
@@ -541,7 +546,7 @@ package "DECK" {
     load_watts : integer
     switch_off_after : interval <<no lease using it; null if it stays on>>
     * failures : integer <<in a row>>
-    avoid_until : timestamptz <<after a failure>>
+    avoid_until : timestamptz <<after several>>
     * state : ACTIVE | DISABLED | DELETED
   }
 
@@ -572,7 +577,7 @@ package "DECK" {
   entity "lease_cap" as leaseCap {
     * id : uuid <<PK>>
     --
-    * model_definition_id : uuid <<FK copy>>
+    * model_definition_id : uuid <<FK copy, unique>>
     * max_leases : integer <<at least 1>>
   }
 
@@ -583,7 +588,7 @@ package "DECK" {
     provider_account_id : uuid <<FK, external only, fixed for its life>>
     * session_ref : uuid <<DEALER's session id, no FK; a handover changes it>>
     model_instance_id : uuid <<FK, local only, fixed for its life>>
-    ending_for_lease_id : uuid <<FK lease; ends after its current answer, to make room>>
+    ending_for_lease_id : uuid <<FK lease; ends after its current answer, and only that lease may use its memory>>
     * state : WAITING_FOR_ROOM | LOADING | READY | RELEASED | EVICTED | ABANDONED | FAILED <<ACTIVE and IDLE worked out>>
     * created_at : timestamptz
     ready_at : timestamptz <<the minimum lease time starts here>>
@@ -618,7 +623,9 @@ grp ||--o{ personalLimit
 client ||--o{ personalLimit
 client |o--o{ policy : manages
 client |o--o{ budget : manages
-client ||--o{ usage
+client |o--o{ usage
+client |o--o{ usage : paid
+client |o--o{ request : pays
 login |o--o{ usage
 request ||--o{ attempt
 usage |o--o{ usage : corrects
@@ -635,10 +642,10 @@ usage |o..o| deckUsage : request id and attempt, no FK
 deckLimit ||--o{ deckCounter
 client ||--o{ session
 session |o--o{ session : parent of
-session ||--o{ usage
+session |o--o{ usage
 session ||--o| leaseRequest
 session ||--o{ request
-login |o--o{ request
+login ||--o{ request
 request ||--o{ hold
 limit ||--o{ hold
 session ||--o| heldLease
@@ -649,7 +656,6 @@ leaseRequest ||--|{ candidate
 deckServer ||--o{ candidate
 modelDef ||--o{ request
 grp |o--o{ request : pays
-deckServer |o--o{ request
 modelDef |o--o{ session
 modelDef ||--o{ heldLease
 deckServer ||--o{ heldLease
@@ -677,5 +683,5 @@ worker ||--|{ workerEngine
 lease |o--o{ lease : ending for
 profile ||--o{ lease
 lease ||--o{ deckUsage
-deckModelDef ||--o{ leaseCap
+deckModelDef ||--o| leaseCap
 @enduml
