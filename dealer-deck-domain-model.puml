@@ -1,5 +1,5 @@
 @startuml dealer-deck-domain-model
-' DEALER + DECK domain model (2026-12-08, round 53): entities, keys and relationships.
+' DEALER + DECK domain model (2026-12-08, round 54): entities, keys and relationships.
 ' One company per deployment (D217): there are no tenants, and no organisation entity.
 ' Every mutable root also has a version, and every table the timestamps it needs (D240, D280), left out here.
 ' Every id is a UUID v7, and DEALER makes a lease's. Names are unique, ignoring case, among entities of their kind in the deployment that aren't deleted.
@@ -38,6 +38,8 @@ package "DEALER" {
     disabled_reason : ADMIN | INACTIVITY
     identity_provider : text <<users an admin creates: the one they link through>>
     linkable_until : timestamptz <<an admin lets them be linked again, once>>
+    * inside_only : boolean <<an admin's lock>>
+    contact_id : uuid <<FK client; a user, for an agent without an owner>>
     last_lease_at : timestamptz <<its agents' too; its requests' waiting counts from here>>
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -63,9 +65,16 @@ package "DEALER" {
     min_context_window : integer <<VIRTUAL only>>
     max_standard_cost : numeric <<VIRTUAL only, the company currency>>
     min_ace_score : numeric <<VIRTUAL only>>
+    on_trial : boolean <<models: true until an admin ends it>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
+  }
+
+  entity "model_definition_extra_name" as extraName {
+    * name : text <<PK; unique among the catalogue's names too>>
+    --
+    * model_definition_id : uuid <<FK>>
   }
 
   entity "model_definition_capability" as capability {
@@ -124,6 +133,7 @@ package "DEALER" {
     * created_at : timestamptz
     last_used_at : timestamptz
     expires_at : timestamptz
+    * outside_allowed : boolean <<false by default; fixed for a key>>
   }
 
   entity "group_mapping" as mapping {
@@ -140,6 +150,7 @@ package "DEALER" {
     parent_id : uuid <<FK client_group; null for a department>>
     * is_default : boolean <<exactly one; holds clients in no other>>
     * member_limit_per_day : numeric <<the default, in the company currency; 0 or more>>
+    * inside_only : boolean <<an admin's lock; the groups below it too>>
     head_limit_per_day : numeric <<the highest personal limit a head may give; null if none>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
@@ -188,6 +199,11 @@ package "DEALER" {
     model_definition_id : uuid <<FK, MODEL_DEFINITION only>>
     server_type : LOCAL | EXTERNAL <<SERVER_TYPE only>>
     deck_server_id : uuid <<FK, DECK_SERVER only>>
+  }
+
+  entity "access_policy_outside_server" as outsideServer {
+    * access_policy_id : uuid <<PK, FK>>
+    * deck_server_id : uuid <<PK, FK; EXTERNAL only>>
   }
 
   entity "client_access_policy" as clientPolicy {
@@ -347,6 +363,8 @@ package "DEALER" {
     * company_amount : numeric <<in the company currency>>
     exchange_rate : numeric
     rate_date : date
+    received_at : timestamptz <<REQUEST: when it arrived>>
+    * overflowed : boolean <<outside only because nothing inside was free>>
     * started_at : timestamptz <<decides the budget period>>
     * ended_at : timestamptz
     * reconciled : boolean
@@ -395,6 +413,12 @@ package "DEALER" {
     --
     * company_currency : char(3) <<as at the first start>>
     * catalogue_version : bigint
+  }
+
+  entity "alert_setting" as alertSetting {
+    * kind : AlertKind <<PK>>
+    --
+    * enabled : boolean
   }
 
   entity "audit_entry" as audit {
@@ -611,6 +635,7 @@ package "DECK" {
 
 client ||--o{ login : logs in with
 client |o--o{ client : owns
+client |o--o{ client : contact for
 client ||--o{ membership
 grp ||--o{ membership
 client ||--o{ exclusion
@@ -620,6 +645,8 @@ grp ||--o{ groupHead
 grp |o--o{ grp : parent of
 grp ||--o{ mapping
 policy ||--|{ grant
+policy ||--o{ outsideServer
+deckServer ||--o{ outsideServer
 deckServer |o--o{ grant
 client ||--o{ clientPolicy
 policy ||--o{ clientPolicy
@@ -678,6 +705,7 @@ deckServer |o--o{ session : last on
 heldLease |o..|| lease : by id, no FK
 modelDef |o--o{ modelDef : parent of
 modelDef ||--o{ capability
+modelDef ||--o{ extraName
 modelDef |o--o{ grant
 modelDef |o--o{ budgetRule
 modelDef |o--o{ usage : requested

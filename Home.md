@@ -27,7 +27,7 @@ DECK's former repo is archived, and its issues moved here.
 - **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow: its language,
   entities, value objects, relationships, lifecycles, aggregates and invariants, and who owns what.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D343, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D353, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -107,8 +107,12 @@ one that's free; a model without a price isn't offered; and one colleague's many
 
 User stories for 13 types of user then showed eight that the model didn't support, and now it does (Design §13.40): a virtual
 model can ask for a size, a cost or a score in ACE, a department's head can follow its spending, an auditor can read
-everything without being an admin, and anyone can see why they may or may not use a model. Next, the code is refactored to
-match the model, one step per commit.
+everything without being an admin, and anyone can see why they may or may not use a model.
+
+A review of those stories, for a company with confidential work, added what mattered most to it (Design §13.41): confidential
+work never reaches an outside LLM provider, unless a policy, the person's team and their key all allow it. DEALER runs in AWS and
+reaches the company's own boards through a reverse proxy, v1 gets a website and alerts, and a new model starts on trial. Next,
+the code is refactored to match the model, one step per commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
