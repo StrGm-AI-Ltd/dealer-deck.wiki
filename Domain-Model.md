@@ -2,13 +2,13 @@
 
 The domain model of DEALER + DECK: its language, its entities and how they relate, the rules that must always hold, and
 which service owns what. It comes from the operator's vision of the domain, reviewed question by question from
-2026-11-30 to 2026-12-08 (rounds 40 to 49 of the [Design](Design), decisions D173 to D283), never from the code. The
+2026-11-30 to 2026-12-08 (rounds 40 to 50 of the [Design](Design), decisions D173 to D306), never from the code. The
 APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept
 changes this page first, then the API, then the schema, then the code.
 
-**Status (2026-12-08):** agreed in full, including one company per deployment (round 47) and the findings of two expert
-reviews (dealer#148 in rounds 47 and 48, and a second one in round 49). The existing code doesn't match it yet; it's
-being refactored, one step per commit.
+**Status (2026-12-08):** agreed in full, including one company per deployment (round 47) and the findings of three expert
+reviews (dealer#148 in rounds 47 and 48, the others in rounds 49 and 50). The existing code doesn't match it yet; it'll be
+refactored, one step per commit.
 
 ## Contents
 1. [Ubiquitous language](#1-ubiquitous-language)
@@ -31,22 +31,22 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | Term | Meaning |
 |---|---|
 | **Company** | The organisation that runs a deployment of DEALER + DECK for its own staff and agents, with its own LLM providers and hardware. There's one company per deployment and no tenants. The company's name, currency and identity providers are configuration, not entities. |
-| **Admin** | A user with the `ADMIN` role. Manages everything in DEALER: clients, groups, policies, budgets, the model catalogue and DECK servers. Manages each DECK server's provider accounts, limits and prices on that server. There can be several admins, and the last one can't be removed. There are no group admins. |
+| **Admin** | A user with the `ADMIN` role. Manages everything in DEALER: clients, groups, policies, budgets, the model catalogue and DECK servers. Manages each DECK server's provider accounts, limits and prices on that server, which recognises admins by a group in the identity provider's token. There can be several admins, and the last one can't be removed. There are no group admins. |
 | **Department** | A top-level group. |
 | **Management permission** | What changing anything in DEALER needs besides signing in: a scope or audience of its own in the identity provider's token. An agent's sign-in never gets it, and an API key never has it. |
-| **Audit entry** | The record of one change to an entity: who made it, what changed and when. |
+| **Audit entry** | The record of one change to an entity: who made it, what changed and when. It refers to people by id, never by name or email. |
 
 ### Clients and logins
 
 | Term | Meaning |
 |---|---|
 | **Client** | Anyone DEALER serves: a user or an agent. Its type is fixed when it's created. |
-| **User** | A person who uses DEALER. Usually signs in through an identity provider. Has no owner. An account an admin creates in advance is linked to its user's first sign-in by its email, through the identity provider the admin chose for it. |
+| **User** | A person who uses DEALER. Usually signs in through an identity provider. Has no owner. An account an admin creates in advance is linked to its user's first sign-in by its email, through the identity provider the admin chose for it. An admin can let an account be linked again, for a few days. |
 | **Agent** | Software that calls DEALER. Its owner is a user or another agent, or nobody: a company agent, such as a CI pipeline's, which doesn't stop working when the person who created it leaves. |
 | **Owner** | The client responsible for an agent: at most one, with no cycles. While an owner is disabled, the agents it owns can't log in. |
 | **Login** | One way for a client to log in: an API key or an OAuth2 identity. A client can have several, for example one per machine, each with a label, a state, its last use and an optional expiry date. |
-| **API key** | A secret a client presents with each request. DEALER keeps only its hash, and shows the key once, when it's created. |
-| **Identity provider** | An OpenID Connect provider DEALER trusts, set in the deployment's configuration: Keycloak in dev and test, Cognito in production. Has an issuer and an audience, and every token must carry that audience; Cognito's access tokens do only with resource binding. Names the claim its tokens carry groups in. Creates users automatically only if its switch is on, and it's off by default. |
+| **API key** | A secret a client presents with each request. DEALER keeps only its hash, with a visible prefix to tell keys apart, and shows the key once, when it's created. It's how agents log in. |
+| **Identity provider** | An OpenID Connect provider DEALER trusts, set in the deployment's configuration under a name that logins refer to: Keycloak in dev and test, Cognito in production. Has an issuer of its own and an audience, and every token must carry that audience; Cognito's access tokens do only with resource binding. Names the claim its tokens carry groups in. Creates users automatically only if its switch is on, and it's off by default. One the company has stopped using is marked as retired. |
 | **Group mapping** | Links a group in an identity provider to a DEALER group, so the company keeps managing groups in its own provider. |
 
 ### Groups and access
@@ -54,12 +54,13 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | Term | Meaning |
 |---|---|
 | **Group** | A named set of clients managed together, such as a department. Has at most one parent group, so groups form a tree. A client can belong to many groups. |
-| **Membership** | A client's place in a group, from an admin or from an identity provider, each recorded separately, with the provider's name. A provider's memberships are refreshed with each new token from it, and an admin can't remove them. |
+| **Membership** | A client's place in a group, from an admin or from an identity provider, each recorded separately, with the provider's name. A provider's memberships are refreshed with each new token from it, and an admin can't remove them, only exclude the client. |
+| **Exclusion** | An admin's decision that a client isn't in a group, or in any group below it, whatever its memberships say. It lasts until an admin lifts it. |
 | **Default group** | The group whose default switch is on. A user, or an agent without an owner, that's in no other group counts as being in it. Every new deployment starts with one. |
 | **Branch** | One path from a client up through one of its groups and the groups above it. A client in two groups has two branches. Budgets narrow down a branch and add up across branches. |
-| **Access policy** | A named policy: its terms (a priority, optional start and end dates and a state) and one or more grants. A client or a group can have several. |
+| **Access policy** | A named policy: its terms (a priority, optional start and end dates and a state) and one or more grants. A client or a group can have several. Managed by the admins, or by the user who wrote it for their own agents or subagents. |
 | **Company-wide policy** | An access policy with the `company_wide` switch on. It applies to everyone, and isn't linked to clients or groups. |
-| **Subagent policy** | An access policy or a cap with the `for_subagents` switch on. It covers only the subagents of whoever it's attached to: a client, a group's members or the whole company. It only restricts. |
+| **Subagent policy** | An access policy or a cap with the `for_subagents` switch on. It covers only the subagents of whoever it's attached to: a client, everyone in a group and the groups below it, or the whole company. It only restricts, and the switch never changes. |
 | **Grant** | One access of one kind: a model definition (a model, a variant or a virtual model such as `65k_context`), local or external servers, one DECK server, or the right to create agents. A grant has no terms of its own. |
 | **Priority** | From 1 to 100. A higher priority outranks a lower one when DEALER places and evicts. |
 | **Effective access** | What a client may use: whatever its access policies in force grant, worked out as in [section 7](#7-how-dealer-and-deck-decide). |
@@ -74,11 +75,12 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | **Renewal** | CALENDAR (a day, week, month or year, in UTC), ROLLING (a window as short as one minute, counted in 60 time slots), RATE (a token bucket: an amount per interval and a burst size) or ONE_OFF (no renewal). Unused amounts don't roll over. |
 | **Company budget** | A budget at the top of the hierarchy, set by admins, under the DECK limits. It can cover several DECK servers. |
 | **Cap** | A budget that limits how much of one named budget above it a client's or a group's usage can consume. It has exactly one holder, a client or a group; only a cap for subagents can have none, and then covers everyone's. It takes its parent's model rules but not its renewal, and applies until it's deleted. |
+| **Default per-member limit** | How much money a day each member of a group may spend through it, their agents included. Every group has one, set when it's created, and it can be zero. An admin can replace it for one person with a cap of their own. |
 | **Effective limit** | The value that actually binds: every request is checked against every limit on its branch, so the smallest wins. Each level keeps its own values, and the API shows the effective one. |
-| **Hold** | An estimate of a request's cost, reserved on its budgets once DEALER has chosen its model, and settled when it ends. Stored with the request, one row per limit. |
+| **Hold** | An estimate of a request's cost, from its prompt and a usual answer length, reserved on its budgets once DEALER has chosen its model, and settled when it ends. Stored with the request, one row per limit. |
 | **Model time** | A request's busy time, from its start to its last token. |
-| **Attempt** | One try at serving a request on DECK. A request that's placed again, because its lease was lost or evicted or DECK refused it, has more than one. |
-| **Usage record** | DEALER's record of one request, or of an idle lease: its attempts, outcome, login, protocol, the group that paid and the budgets it was charged to. DECK keeps one record per attempt, linked by the request id and the attempt number. |
+| **Attempt** | One try at serving a request on DECK, stored when it's sent. A request that's placed again, because its lease was lost or evicted or DECK refused it, has more than one. |
+| **Usage record** | DEALER's record of one request, of an idle lease or of an admin's correction: its attempts, outcome, login, protocol, the group that paid and the budgets it was charged to. DECK keeps one record per attempt, linked by the request id and the attempt number. |
 | **Company currency** | The one currency every DEALER budget and display uses, set in configuration. DEALER remembers it, and won't start if the setting changes. |
 | **Exchange rate** | The European Central Bank's daily reference rate for a currency against the euro. DEALER uses it to convert what providers charge into the company currency, for enforcement as well as display. |
 
@@ -86,11 +88,12 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 
 | Term | Meaning |
 |---|---|
-| **DECK server** | A server that runs models: LOCAL, on its own machines, or EXTERNAL, through one outside provider. DEALER keeps its name, type, address and the name of its key's file; the server keeps its own settings, such as its electricity price or its upstream provider. |
+| **DECK server** | A server that runs models: LOCAL, on its own machines, or EXTERNAL, through one outside provider. DEALER keeps its name, type, address and the name of its key's file; the server keeps its own settings, such as its currency, its electricity price or its upstream provider. |
 | **Provider account** | The company's account with an outside provider such as Nebius: a name, the provider, and a reference to its secret, never the secret itself. Only DECK knows it, and DECK picks which account serves a request. |
 | **DECK limit** | A limit on a DECK server, on a provider account of an external one, or on a worker of a local one: the company's budget with the provider, the provider's rate limit, or a cap on how hard a shared machine works. DECK serves a model only if a DECK limit covers it; on an external server, one must limit money or tokens. |
 | **Model profile** | One model definition served one way on one DECK server: its context window, speeds and prices, and on a local server its engine and memory. Its definition and context window never change. |
-| **Worker** | One physical unit on a local DECK server, such as a BC-250 board or the Mac. Has an amount of memory, the engines it runs, an idle and a load power figure, and an engine key if its engine needs one. |
+| **Worker** | One physical unit on a local DECK server, such as a BC-250 board or the Mac. Has an amount of memory, the engines it runs, each with a key if it needs one, an idle and a load power figure, and a program that starts and stops inference servers when DECK asks. |
+| **Model instance** | One running copy of a model on one or more workers: an inference server with an address of its own, which DECK starts and stops. A worker runs as many as its memory allows, of different models or of the same one. An instance can outlive the lease it was started for, and in v1 it serves one lease at a time. |
 | **Split** | One model running across several workers, all on the same engine, because it's too big for one. It's slower than on one worker. |
 | **Free leases** | How many leases of a model DECK could grant now, worked out from its workers' free memory. |
 | **Lease reduction** | How many fewer leases another model would have if one lease of this model were taken. |
@@ -109,7 +112,7 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 
 | Term | Meaning |
 |---|---|
-| **Model catalogue** | DEALER's tree of model definitions, managed by admins. It has one version, and DEALER pushes it whole to every DECK server, which keeps a copy and never replaces it with an older one. |
+| **Model catalogue** | DEALER's tree of model definitions, managed by admins. It has one version, and DEALER pushes it whole to every DECK server, which keeps a copy and never replaces it with an older one. If a server holds a newer one, because DEALER was restored from a backup, DEALER moves past it. |
 | **Model definition** | One node of the catalogue: a model, a variant or a virtual model. Its name is unique in the catalogue, and naming it in a request or a policy covers everything below it. |
 | **Model** | A top-level definition of kind MODEL: a name, the published weights if there are any, an architecture and capabilities, such as `Qwen3.6-35B-A3B`. |
 | **Variant** | A definition below a model that adds details, such as a quantisation or an MTP build. It inherits its parent's architecture and capabilities. |
@@ -129,6 +132,7 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | **Continuation** | A request continues a session when the session's last prompt and answer are its beginning, or all of it for a retry. |
 | **Subagent** | An agent another conversation starts for a task. Its session is linked to its parent's, if DEALER can find it, and stays the parent client's. |
 | **Subagent marker** | A header by which an agent says a request comes from a subagent, such as `x-parent-session-id`. |
+| **Side session** | A session below another, for requests in the same conversation that ask for another model without continuing it, such as an agent naming the conversation with a small model. It has the same access and budgets, and a lease of its own. |
 | **Delegation** | The parent's call to a subagent tool, whose argument is the task. A request whose first user message is that task comes from the subagent. |
 | **Lease handover** | A session taking over a lease from another session of the same client that has nothing in flight. |
 
@@ -138,17 +142,17 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 |---|---|
 | **Lease** | A session's hold on one profile on one DECK server. DECK owns it; its profile, provider account and workers never change, and only a handover changes the session it belongs to. |
 | **Held lease** | DEALER's record of the lease one of its sessions holds. |
-| **Lease request** | A session's wait for a lease, stored in DEALER's database with its candidate profiles and its reservation. It has a time limit, and gains priority in the queue as it waits, but never the powers of priority 90. |
-| **Request** | A client's call to a model, stored from its arrival until its cost is known, with its session, login, paying group, holds, and the instance holding its connection. Its session can't go idle while it lasts. |
+| **Lease request** | A session's wait for a lease, stored in DEALER's database with its candidate profiles, each with its DECK server and priority. It has a time limit, and gains priority in the queue as it waits, but never the powers of priority 90. |
+| **Request** | A client's call to a model, stored from its arrival until its cost is known, with its session, login, paying group, holds, and the instance holding its connection. Its session can't go idle until it's over for the client. |
 | **DEALER instance** | One of several running copies of DEALER, all sharing one database. The instance that receives a request processes it. |
 | **Claim** and **take** | How an instance serves a lease request: it claims it, routes it, then takes a lease, the claim and the take each in one atomic, conditional write. |
 | **Minimum lease time** | How long a lease is safe from eviction and reclaiming once it's ready, so models aren't reloaded back and forth. 10 minutes by default. Priority 90 or above can override it. |
 | **Lease idle time** | How long a lease can have nothing running before DEALER releases it. 15 minutes by default. |
 | **Reclaiming** | Ending a lease that has nothing running, because someone is waiting for it. |
 | **Eviction** | Ending lower-priority clients' leases, as few as possible, to serve a higher-priority request. In v1, it never cuts off an answer being written. An evicted request is queued again with its context, in its old place. |
-| **Eviction budget** | How often a session's leases can be evicted, set in DEALER's configuration. Priority 90 or above overrides it. |
-| **Reservation** | A profile held for a waiting request while it's being freed, so no one else takes it first. |
-| **Heartbeat** | DEALER's regular signal to each DECK server, carrying every lease DEALER holds there, with its session, and a version. DECK releases any lease missing from it. When heartbeats stop, DECK ends DEALER's leases there as ABANDONED, so a crashed DEALER can't hold hardware. |
+| **Eviction budget** | How often a session's leases can be evicted, set in DEALER's configuration. A handover passes it on. Priority 90 or above overrides it. |
+| **Waiting for room** | A lease DECK has granted while the room for it is still being freed. Its memory counts as taken, so no one else gets that room. |
+| **Heartbeat** | DEALER's regular signal to each DECK server, carrying every lease DEALER holds there, with its session, and a version. DECK releases any lease missing from it. While DEALER's database is down, it carries no list, and DECK keeps its leases. When heartbeats stop, DECK ends DEALER's leases there as ABANDONED, so a crashed DEALER can't hold hardware. |
 | **Unevictable lease** | A lease whose model an access policy with `lease_eviction_disabled` covers. Admins set the flag. |
 
 ### Lifecycle
@@ -160,8 +164,8 @@ Each term has one meaning, and the APIs, the tables and the code use the same wo
 | **Expired** | A policy or a login past its end date. It follows from the date, not from a state, so moving the date later brings it back. |
 | **Abandoned** | A lease DECK ended because DEALER's heartbeats stopped. |
 | **Deleted** | Final. Hidden from the API, but kept for audits and investigations until its retention period ends. |
-| **Purged** | Removed for good when the retention period ends. Its audit entries stay. |
-| **Retention period** | How long a deleted entity is kept. Set per kind of entity, in configuration. |
+| **Purged** | Removed for good when the retention period ends. What a usage record still refers to stays as a tombstone: its id, its type and an anonymised name. |
+| **Retention period** | How long a deleted entity is kept. Set per kind of entity, in configuration. Usage records and audit entries have one too, 24 months by default. |
 
 ## 2. Entities
 
@@ -171,28 +175,30 @@ Every entity's id is a UUID v7, generated by the database. Names can change; eve
 
 | Entity | What it is | Scope | Decisions |
 |---|---|---|---|
-| **Client** | A user or an agent, with its logins and memberships. | Company | D173, D218, D243, D245, D261, D283 |
-| **Login** | One way for a client to log in: an API key (kept as a hash) or an OAuth2 identity. | Client | D174, D242 |
-| **Group mapping** | Links a group of an identity provider, named as in configuration, to a DEALER group. Identity providers themselves are configuration. | Company | D174, D220 |
-| **Group** | A named set of clients, in a tree. One is the default group. | Company | D175, D256, D282 |
-| **Access policy** | What a client, or its subagents, may use: terms (priority, dates, state, and the `lease_eviction_disabled`, `company_wide` and `for_subagents` switches) and one or more grants. | Company | D180, D198, D210, D235, D257, D259 |
-| **Budget policy** | How much a client may use: a company budget, with model rules and dates, or a cap under another budget; one or more limits, each with its own renewal. | Company | D181, D182, D205, D223 to D225, D259, D266 |
+| **Client** | A user or an agent, with its logins, memberships and exclusions. | Company | D173, D218, D243, D245, D261, D283, D286, D290 |
+| **Login** | One way for a client to log in: an API key (kept as a hash) or an OAuth2 identity. | Client | D174, D242, D286, D287 |
+| **Group mapping** | Links a group of an identity provider, named as in configuration, to a DEALER group. Identity providers themselves are configuration. | Company | D174, D220, D303 |
+| **Group** | A named set of clients, in a tree, with a default per-member limit. One is the default group. | Company | D175, D256, D282, D291 |
+| **Access policy** | What a client, or its subagents, may use: terms (priority, dates, state, and the `lease_eviction_disabled`, `company_wide` and `for_subagents` switches), who manages it, and one or more grants. | Company | D180, D198, D210, D235, D257, D259, D284 |
+| **Budget policy** | How much a client may use: a company budget, with model rules and dates, or a cap under another budget; one or more limits, each with its own renewal. | Company | D181, D182, D205, D223 to D225, D259, D266, D284, D292 |
 | **Budget counter** | What a limit has used and holds in one period or time slot, or a RATE limit's bucket. | Limit | D226 |
+| **Member counter** | What one member has used and holds of a group's default per-member limit on one day. | Group | D291 |
 | **Model definition** | A node of the model catalogue: a model, a variant or a virtual model, with its capabilities. | One catalogue | D196, D197, D199 |
-| **Session** | One conversation of a client's, kept on one DECK server, holding at most one lease. | Client | D186, D188, D189, D274, D275 |
+| **Session** | One conversation of a client's, kept on one DECK server, holding at most one lease. | Client | D186, D188, D189, D274, D275, D299 |
 | **Held lease** | The lease a session holds, with its DECK server, profile and model. | Session | D231, D275 |
-| **Lease request** | A session's wait for a lease, with its candidate profiles and reservation. | Session | D214, D229, D264 |
-| **Lease eviction** | An eviction DEALER asked for, kept to count the eviction budget. | Session | D276 |
-| **Request** | A request from its arrival until its cost is known, held by one instance, with its budget holds. | Session | D229, D230, D264 |
+| **Lease request** | A session's wait for a lease, with its candidate profiles. | Session | D214, D229, D264, D285, D295 |
+| **Lease eviction** | An eviction DEALER asked for, kept to count the eviction budget. | Session | D276, D285 |
+| **Request** | A request from its arrival until its cost is known, held by one instance, with its budget holds. | Session | D229, D230, D264, D294 |
+| **Attempt** | One try at serving a request, stored when it's sent, with what it cost and who paid. | Request | D227, D294 |
 | **DECK server** | DEALER's record of a server: name, type, address, the name of its key's file, and its lease list's version. | Company | D206, D208, D280 |
-| **Usage record** | What one request or idle lease used and cost, with its attempts, its outcome, the group that paid and the budgets it was charged to. | Client | D184, D198, D227, D269 |
+| **Usage record** | What one request or idle lease used and cost, or a correction, with its attempts, its outcome, the group that paid and the budgets it was charged to. | Client | D184, D198, D227, D269, D305 |
 | **Exchange rate** | A currency's ECB reference rate for a day. | Company | D184, D267 |
-| **Audit entry** | Who changed which entity, how and when. | Company | D278 |
+| **Audit entry** | Who changed which entity, how and when. | Company | D278, D289 |
 | **DEALER settings** | The company currency DEALER was first started with, and the catalogue's version. One row. | Company | D267, D280 |
 
 A request carries its instance and an `alive_until` that the instance keeps moving forward. When it expires, because its
 instance crashed, any instance cleans up: a request that never reached DECK is deleted and its holds are released, and one
-that did is kept as UNSETTLED until DECK reports what it used, then charged to the budgets it held (D230, D264).
+that did becomes UNSETTLED until DECK reports what it used, which the company pays for (D230, D264, D294).
 
 ### DECK
 
@@ -200,18 +206,19 @@ Every DECK deployment is one server with its own database, so everything below b
 
 | Entity | What it is | Decisions |
 |---|---|---|
-| **DECK settings** | The server's own type, DEALER's id for it, the versions of the catalogue and the lease list it holds, and its upstream provider (external). One row. | D207, D237, D238, D280 |
+| **DECK settings** | The server's own type, DEALER's id for it, its currency, the versions of the catalogue and the lease list it holds, and its upstream provider (external). One row. | D207, D237, D238, D280, D306 |
 | **Electricity price** | What a kilowatt-hour costs a local server, from a date on. | D248, D281 |
-| **Provider account** | The company's account with the provider of an external server: a name and a reference to its secret, never the secret. Used in an order. | D178, D207, D247 |
+| **Provider account** | The company's account with the provider of an external server: a name and a reference to its secret, never the secret. Used in an order. | D178, D207, D247, D296 |
 | **DECK limit** | The company's budget with the provider, the provider's rate limit, or a cap on a shared machine, on the server, one account or one worker. | D183, D205, D226, D247 |
-| **DECK limit counter** | What a DECK limit has used and holds in one period or time slot, or a RATE limit's bucket. | D226, D268 |
+| **DECK limit counter** | What a DECK limit has used and holds in one period or time slot, or a RATE limit's bucket. | D226, D268, D300 |
 | **Model catalogue copy** | The real model definitions, which DEALER pushes to the server. | D199, D281 |
 | **Model profile** | One model definition served one way on this server, with its dated prices, loading and wake times, its speeds per number of workers, and, on a local server, its engine and memory. | D200 to D203, D248, D249, D270, D272 |
-| **Worker** | One physical unit of a local server, such as a BC-250 board or the Mac, with its memory, engines, power figures and engine key. | D202, D247, D249, D270 |
+| **Worker** | One physical unit of a local server, such as a BC-250 board or the Mac, with its memory, engines, engine keys and power figures. | D202, D247, D249, D270, D296, D298 |
+| **Model instance** | A running copy of a model on a local server, with its workers, its address and its last use. | D298 |
 | **Lease cap** | The most leases the server grants at once on a definition and everything below it. | D202 |
-| **Lease** | A session's hold on one profile, with the workers it runs on. | D211 to D213, D228, D232, D270 |
+| **Lease** | A session's hold on one profile and, on a local server, on the model instance it uses. | D211 to D213, D228, D232, D270, D285, D298 |
 | **Usage record** | What one attempt, or an idle lease, used and cost, linked to DEALER's by the request id and the attempt number. | D184, D227, D249, D269 |
-| **Audit entry** | Who changed which of DECK's entities, how and when. | D278 |
+| **Audit entry** | Who changed which of DECK's entities, how and when. | D278, D297 |
 
 ## 3. Value objects and enums
 
@@ -222,12 +229,12 @@ the API definitions.
 
 | Value object | What it holds | Bounds |
 |---|---|---|
-| **Ids** | One per entity: `ClientId`, `LoginId`, `GroupId`, `AccessPolicyId`, `BudgetPolicyId`, `ModelDefinitionId`, `SessionId`, `DeckServerId`, `ProfileId`, `WorkerId`, `LeaseCapId`, `LeaseId`, `ProviderAccountId`, `LeaseRequestId`, `RequestId`, `LimitId`, `AuditEntryId`. | A UUID v7 |
-| **Names** | `ClientName`, `GroupName`, `PolicyName`, `ModelName`, `ProfileName`, `ServerName`. | Unique in the deployment among live entities of the kind; an agent's among its owner's agents, model names in the catalogue, server names among servers, profile names on their server |
-| **Priority** | A client's priority, from its access policies. | 1 to 100, 100 the highest |
+| **Ids** | One per entity: `ClientId`, `LoginId`, `GroupId`, `AccessPolicyId`, `BudgetPolicyId`, `ModelDefinitionId`, `SessionId`, `DeckServerId`, `ProfileId`, `WorkerId`, `ModelInstanceId`, `LeaseCapId`, `LeaseId`, `ProviderAccountId`, `LeaseRequestId`, `RequestId`, `LimitId`, `AuditEntryId`. | A UUID v7 |
+| **Names** | `ClientName`, `GroupName`, `PolicyName`, `ModelName`, `ProfileName`, `ServerName`. | Unique, ignoring case, in the deployment among live entities of the kind; an agent's among its owner's agents, a user's policies among their own, model names in the catalogue, server names among servers, profile names on their server |
+| **Priority** | A client's priority for a model on a server, from its access policies. | 1 to 100, 100 the highest |
 | **Client session id** | The id a client sends for its session. | Not blank, at most 200 characters |
 | **Money** | An amount with its currency. | ISO 4217 currency |
-| **Amount** | What a limit allows: a number of tokens or requests, a duration or money. | More than zero |
+| **Amount** | What a limit allows: a number of tokens or requests, a duration or money. | Zero or more |
 | **Memory size** | A worker's memory, or what a model needs. | In bytes |
 | **Renewal** | When a limit renews: a calendar period, a rolling window, a rate with a burst size, or never. | A rolling window is at least one minute |
 | **Attempt** | A request id and an attempt number. | From 1 |
@@ -258,15 +265,17 @@ the API definitions.
 | `CalendarPeriod` | DAY, WEEK, MONTH, YEAR |
 | `SessionState` | OPEN, ENDED |
 | `SessionEndReason` | CLOSED, IDLE, PARENT_ENDED, CLIENT_UNAVAILABLE, ACCESS_ENDED |
-| `RequestState` | WAITING, RUNNING, UNSETTLED (its instance crashed, and DECK hasn't reported its cost yet) |
+| `RequestState` | WAITING, RUNNING, UNSETTLED (over for the client, its cost not known yet) |
+| `PaidBy` | CLIENT, COMPANY |
 | `ModelKind` | MODEL, VIRTUAL |
 | `Architecture` | DENSE, MOE |
 | `Capability` | CODING, VISION, REASONING, TOOL_CALLING |
 | `ServerType` | LOCAL, EXTERNAL |
-| `Readiness` | LOADED, UNLOADED, ASLEEP (its board is switched off), worked out as the server runs |
-| `LeaseState` | LOADING, READY, ACTIVE, IDLE, RELEASED, EVICTED, ABANDONED, FAILED (DECK stores all but ACTIVE and IDLE, which it works out) |
+| `Readiness` | LOADED, UNLOADED, ASLEEP (it could only run on workers that are switched off), worked out as the server runs |
+| `LeaseState` | WAITING_FOR_ROOM, LOADING, READY, ACTIVE, IDLE, RELEASED, EVICTED, ABANDONED, FAILED (DECK stores all but ACTIVE and IDLE, which it works out) |
+| `ModelInstanceState` | PLANNED, STARTING, RUNNING, STOPPING |
 | `UsageOutcome` | COMPLETED, CLIENT_CANCELLED, CUT, FAILED |
-| `UsageKind` | REQUEST, IDLE_LEASE |
+| `UsageKind` | REQUEST, IDLE_LEASE, CORRECTION |
 | `SpeedCondition` | QUIET, BUSY |
 | `AuditAction` | CREATED, CHANGED, DISABLED, ENABLED, DELETED, PURGED |
 | `Protocol` | CHAT_COMPLETIONS, RESPONSES, MESSAGES |
@@ -276,7 +285,7 @@ the API definitions.
 Entities and value objects with their cardinalities. The stereotype says which service owns each one. Owner and parent
 are attributes here; the entity diagram (§10) draws them. A budget policy with no parent is a company budget. Only
 users have an admin role, or an identity provider their account is to be linked through. A model's attributes are facts;
-a virtual model's are criteria.
+a virtual model's are criteria. An audit entry's actor is a client in DEALER, and an identity provider's subject in DECK.
 
 ```mermaid
 classDiagram
@@ -294,6 +303,7 @@ classDiagram
     DisabledReason? disabledReason
     Client? owner
     String? identityProvider
+    Instant? linkableUntil
   }
   class Session {
     <<DEALER>>
@@ -302,6 +312,8 @@ classDiagram
     SessionState state
     SessionEndReason? endReason
     Boolean isSubagent
+    Boolean isSide
+    ModelDefinition? requestedModel
     Fingerprint? fingerprint
     Hash? lastHash
     Hash? promptHash
@@ -327,8 +339,11 @@ classDiagram
     LoginType type
     LoginState state
     ApiKeyHash? apiKeyHash
+    String? keyPrefix
+    String? identityProvider
     Subject? subject
     Instant createdAt
+    Instant? tokenIssuedAt
     Instant? lastUsedAt
     Instant? expiresAt
   }
@@ -344,6 +359,7 @@ classDiagram
     String? description
     Group? parent
     Boolean isDefault
+    Money memberLimitPerDay
     LifecycleState state
   }
   class Membership {
@@ -360,6 +376,7 @@ classDiagram
     Boolean leaseEvictionDisabled
     Boolean companyWide
     Boolean forSubagents
+    Client? managedBy
     Instant? startsAt
     Instant? endsAt
     LifecycleState state
@@ -395,6 +412,7 @@ classDiagram
     Client? holderClient
     Group? holderGroup
     Boolean forSubagents
+    Client? managedBy
     Instant? startsAt
     Instant? endsAt
     LifecycleState state
@@ -411,6 +429,12 @@ classDiagram
     Instant slotStart
     Amount used
     Amount held
+  }
+  class MemberCounter {
+    <<DEALER>>
+    LocalDate day
+    Money used
+    Money held
   }
   class BudgetHold {
     <<DEALER>>
@@ -440,6 +464,18 @@ classDiagram
     Instant startedAt
     Instant endedAt
     Boolean reconciled
+    Boolean estimated
+    String? correctionReason
+  }
+  class Attempt {
+    <<DEALER>>
+    RequestId requestId
+    Integer number
+    DeckServer deckServer
+    LeaseId leaseId
+    Instant startedAt
+    Money? cost
+    PaidBy? paidBy
   }
   class ExchangeRate {
     <<DEALER>>
@@ -462,6 +498,7 @@ classDiagram
     <<DECK>>
     ServerType type
     DeckServerId dealerServerId
+    Currency currency
     Long catalogueVersion
     Long leaseListVersion
     String? upstreamProvider
@@ -470,7 +507,7 @@ classDiagram
   class ElectricityPrice {
     <<DECK>>
     Instant validFrom
-    Money perKwh
+    BigDecimal perKwh
   }
   class DealerSettings {
     <<DEALER>>
@@ -481,10 +518,9 @@ classDiagram
     <<DEALER and DECK>>
     AuditEntryId id
     Instant at
-    String actor
+    Actor? actor
     String entityKind
     UUID entityId
-    String entityName
     AuditAction action
     Json? before
     Json? after
@@ -495,6 +531,7 @@ classDiagram
     String name
     SecretRef secretRef
     Integer selectionOrder
+    Instant? avoidUntil
     LifecycleState state
   }
   class DeckLimit {
@@ -517,7 +554,6 @@ classDiagram
     String? engine
     MemorySize? memory
     List~SpeedPoint~ speeds
-    TokenPrices? prices
     LifecycleState state
   }
   class Worker {
@@ -526,12 +562,30 @@ classDiagram
     String name
     String address
     MemorySize memory
-    Set~String~ engines
     Integer? idleWatts
     Integer? loadWatts
     Duration? switchOffAfter
-    SecretRef? engineKeyRef
+    Instant? avoidUntil
     LifecycleState state
+  }
+  class WorkerEngine {
+    <<value object>>
+    String engine
+    SecretRef? keyRef
+  }
+  class ModelInstance {
+    <<DECK>>
+    ModelInstanceId id
+    ModelInstanceState state
+    String? address
+    Instant createdAt
+    Instant? lastUsedAt
+  }
+  class ProfilePrice {
+    <<value object>>
+    Instant validFrom
+    TokenPrices prices
+    BigDecimal? idlePerHour
   }
   class LeaseCap {
     <<DECK>>
@@ -544,6 +598,7 @@ classDiagram
     ModelProfile profile
     ProviderAccount? providerAccount
     SessionId sessionRef
+    Lease? endingFor
     LeaseState state
     Instant createdAt
     Instant? readyAt
@@ -553,14 +608,16 @@ classDiagram
     <<DEALER>>
     LeaseRequestId id
     ModelDefinition requestedModel
-    List~ProfileId~ candidates
-    Priority priority
     Instant enqueuedAt
     Instant expiresAt
     String? claimedBy
     Instant? claimedUntil
-    DeckServer? reservedServer
-    ProfileId? reservedProfile
+  }
+  class LeaseCandidate {
+    <<value object>>
+    DeckServer deckServer
+    ProfileId profileId
+    Priority priority
   }
   class LeaseEviction {
     <<DEALER>>
@@ -574,6 +631,7 @@ classDiagram
     Protocol protocol
     ModelDefinition requestedModel
     Group? payingGroup
+    Money? memberHold
     DeckServer? deckServer
     String instance
     Instant aliveUntil
@@ -583,6 +641,7 @@ classDiagram
   Client "1" *-- "0..*" Login : logs in with
   Client "1" -- "0..*" Membership
   Group "1" -- "0..*" Membership
+  Client "0..*" -- "0..*" Group : excluded from
   Client "0..*" -- "0..*" AccessPolicy : has
   Group "0..*" -- "0..*" AccessPolicy : has
   AccessPolicy "1" *-- "1..*" Grant
@@ -592,6 +651,8 @@ classDiagram
   BudgetPolicy "1" *-- "1..*" Limit
   BudgetPolicy "1" *-- "0..*" ModelRule
   Limit "1" *-- "0..*" BudgetCounter
+  Group "1" *-- "0..*" MemberCounter
+  MemberCounter "0..*" --> "1" Client : of
   GroupMapping "0..*" --> "1" Group : maps to
   UsageRecord "0..*" --> "1" Client : for
   UsageRecord "0..*" --> "0..1" Login : made with
@@ -604,13 +665,20 @@ classDiagram
   Lease "0..*" --> "0..1" ProviderAccount : uses
   Lease "0..*" --> "1" ModelProfile : holds
   LeaseRequest "0..1" --> "1" Session : for
+  LeaseRequest "1" *-- "1..*" LeaseCandidate
   Request "0..*" --> "1" Session : in
   Request "0..*" --> "0..1" Login : made with
   Request "1" *-- "0..*" BudgetHold
+  Attempt "0..*" --> "0..1" Request : for
+  UsageRecord "0..1" -- "0..*" Attempt : by request id
   BudgetHold "0..*" --> "1" Limit : on
   LeaseEviction "0..*" --> "1" Session : of
   ModelProfile "0..*" --> "1" ModelDefinition : serves
-  Lease "0..*" -- "0..*" Worker : runs on
+  Lease "0..*" --> "0..1" ModelInstance : uses
+  ModelInstance "0..*" --> "1" ModelProfile : runs
+  ModelInstance "0..*" --> "1..*" Worker : on
+  Worker "1" *-- "1..*" WorkerEngine
+  ModelProfile "1" *-- "0..*" ProfilePrice
   LeaseCap "0..*" --> "1" ModelDefinition : on
   Session "0..*" --> "1" Client : of
   Session "0..*" --> "0..1" Session : parent
@@ -642,10 +710,11 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> ACTIVE : created
   ACTIVE --> REVOKED : revoke
-  REVOKED --> [*] : purged after retention
+  REVOKED --> [*] : an API key, purged after retention
 ```
 
-A login past its expiry date can't be used, without changing state.
+A login past its expiry date can't be used, without changing state. A revoked OAuth2 login is kept for good, so automatic
+creation never brings it back.
 
 ### Sessions
 
@@ -662,20 +731,44 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> WAITING : needs a lease
   [*] --> RUNNING : its session has one
-  WAITING --> RUNNING : lease taken
+  WAITING --> RUNNING : lease ready
   RUNNING --> WAITING : placed again
-  RUNNING --> UNSETTLED : its instance crashes
+  RUNNING --> UNSETTLED : over, its cost not known yet
   WAITING --> [*] : cancelled, refused or too late
   RUNNING --> [*] : ended and charged
-  UNSETTLED --> [*] : DECK reports, charged
+  UNSETTLED --> [*] : DECK reports, or a day passes
 ```
+
+### Model instances
+
+```mermaid
+stateDiagram-v2
+  [*] --> PLANNED : a lease chooses its workers
+  PLANNED --> STARTING : room free
+  STARTING --> RUNNING : loaded
+  RUNNING --> STOPPING : its room is needed
+  PLANNED --> [*] : its lease ends
+  STARTING --> [*] : fails
+  RUNNING --> [*] : fails
+  STOPPING --> [*] : stopped
+```
+
+An instance keeps running after its lease ends, and the next lease on its model uses it. DECK stops it when another lease
+needs the room, or when one of its workers is disabled.
 
 ### Leases
 
 ```mermaid
 stateDiagram-v2
+  [*] --> WAITING_FOR_ROOM : acquired, room being freed
   [*] --> LOADING : acquired
   [*] --> READY : acquired, already loaded
+  WAITING_FOR_ROOM --> LOADING : room free
+  WAITING_FOR_ROOM --> READY : room free, nothing to load
+  WAITING_FOR_ROOM --> RELEASED : released
+  WAITING_FOR_ROOM --> EVICTED : evicted
+  WAITING_FOR_ROOM --> ABANDONED : heartbeats missed
+  WAITING_FOR_ROOM --> FAILED : board fails
   LOADING --> READY : loaded
   LOADING --> FAILED : load fails
   READY --> FAILED : engine or board fails
@@ -698,7 +791,7 @@ stateDiagram-v2
   IDLE --> ABANDONED : heartbeats missed
 ```
 
-DECK stores LOADING, READY and the end states, and works out ACTIVE and IDLE from its requests in flight. A lease is
+DECK stores every state but ACTIVE and IDLE, which it works out from its requests in flight. A lease is
 evicted for another request only once its minimum time has passed. Disabling its profile, worker or provider account, or
 draining its server, ends it sooner, but an answer being written always finishes first. A failed lease's requests are
 placed elsewhere.
@@ -712,23 +805,27 @@ checks them.
 
 ### DEALER
 
-**Client**, with its logins and memberships.
+**Client**, with its logins, memberships, exclusions and links to policies.
 - Its type never changes. A user has no owner; an agent's owner is a user, another agent or nobody. Ownership has no
-  cycles, checked on save under a lock.
-- An API key is kept only as a hash. A login of a disabled or blocked client can't be used. Issuer and subject are
-  unique among logins not yet purged.
+  cycles, checked on save under a lock. Moving an agent removes its old owner's policies from it, and is refused if the new
+  owner has an agent of the same name.
+- An API key is kept only as a hash. A login of a disabled or blocked client can't be used. An identity
+  provider's name and a subject are unique among active logins.
 - A membership names its source, an admin or an identity provider by name. A new token changes only its own provider's,
-  an admin removes only the admin's, and any one is enough to be in the group.
-- A login is linked by email only to a user who has never had an OAuth2 login, revoked ones included, through the
-  identity provider the admin chose, which must have verified the email.
-- Only a user is an admin. The last admin can't be removed, disabled, deleted or blocked. Changing anything needs the
-  management permission.
+  and one older than the newest seen changes nothing. An admin removes only the admin's. Any one is enough to be in the
+  group, unless an admin has excluded the client from it or from a group above it.
+- A login is linked by email only to a user who has never had an OAuth2 login, revoked ones included, or whom an admin has
+  let be linked again, through the identity provider the admin chose, which must have verified the email.
+- Only a user is an admin. The last active, unblocked admin with a usable OAuth2 login can't be removed, disabled, deleted
+  or blocked, checked under a lock. Changing anything needs the management permission.
 
 **Group mapping.** It names an identity provider from the configuration and one of its groups, and links them to a
-DEALER group. Identity providers are configuration: each has an issuer and an audience, the pair unique, and creating
-users at their first sign-in is off until switched on.
+DEALER group. Identity providers are configuration: each has a name, an issuer of its own and an audience, and creating
+users at their first sign-in is off until switched on. DEALER won't start if its tables name a provider that's neither
+configured nor retired.
 
-**Group.**
+**Group**, with its links to policies.
+- It always has a default per-member limit, of zero or more.
 - At most one parent and no cycles, checked on save under a lock.
 - Exactly one group is the default group; deleting it means choosing another first. A user, or an agent without an owner,
   with no membership counts as being in it; this is worked out, not stored.
@@ -736,6 +833,8 @@ users at their first sign-in is off until switched on.
 
 **Access policy**, with its grants.
 - At least one grant. Admins set `lease_eviction_disabled` and `company_wide`; a company-wide policy isn't linked to clients or groups.
+- Its `company_wide` and `for_subagents` switches never change. It's managed by the admins or by one user, who can link it
+  only to their own agents, or to themselves for their subagents.
 - One that has ended, hasn't started or is disabled grants nothing.
 - With `for_subagents` on, it covers only subagents, and only restricts.
 
@@ -743,13 +842,14 @@ users at their first sign-in is off until switched on.
 - At most one limit per kind, renewal and period. A limit's kind and renewal never change, only its amount. Only a
   company budget has model rules and dates; a cap takes its parent's rules, and can't be disabled.
 - A cap's parent and holder never change. It has exactly one holder, a client or a group; only a cap for subagents may
-  have none. It applies only while its holder is in the group that holds the budget above it.
+  have none. It applies only while its holder, or an agent's owner, is in the group that holds the budget above it. A cap
+  under a person's cap covers that person's agents.
 - A cap may restate a limit of its parent only with the same kind and renewal and an amount no larger, checked when its
   own amount changes, and may add limits of any other kind and renewal.
 - It can't be deleted while it has caps below it.
 
-**Budget counter.** It changes atomically, with its limit locked first, in id order, so two requests can't both take the
-last of it.
+**Budget counter** and **member counter.** They change atomically, a budget counter with its limit locked first, in id order,
+so two requests can't both take the last of it.
 
 **Model definition**, with its capabilities.
 - A tree with no cycles. Its parent and kind never change, and its kind is set at the top and inherited. Only a
@@ -768,16 +868,21 @@ last of it.
 - Its held lease is a record of its own, so a handover changes one row. Its last hash and prompt hash are indexed by
   client among open sessions.
 - It's idle only when every session below it is too. Placing a request in it succeeds only while it's open.
+- A side session has a parent, and follows the subagent policies if its parent does.
 
 **Lease request.** One per session, a unique constraint, while any of the session's requests waits. An instance holding
-one of them claims it by a conditional write, for a short time. It keeps its enqueue time when it's put back.
+one of them claims it by a conditional write, for a short time. It keeps its enqueue time when it's put back. Each of its
+candidate profiles has a DECK server and a priority of its own.
 
 **Request**, with its holds. Held by one instance, which keeps its `alive_until` moving. Its holds name the limit and the
-amount, and are placed in the transaction that takes its lease. Expired, it's deleted if it never reached DECK; otherwise
-it stays UNSETTLED until DECK reports what it used.
+amount, and are placed in the transaction that takes its lease, or as it starts on the lease its session has. Expired, it's
+deleted if it never reached DECK. Over for its client before its cost is known, it's UNSETTLED until DECK reports, or for a
+day; that keeps no session open.
 
-**Lease eviction.** One per lease evicted, kept to count the session's eviction budget. A lease already being evicted
-isn't evicted again.
+**Attempt.** Written when it's sent, unique by request id and number. The client pays for at most one.
+
+**Lease eviction.** One per lease evicted, kept to count the session's eviction budget, which a handover passes on. A
+lease already being evicted isn't evicted again.
 
 **DECK server.**
 - Its name is unique among servers. It can't be deleted while a grant or budget rule names it, or while it holds leases.
@@ -786,24 +891,26 @@ isn't evicted again.
 - Written once, when its request ends or its idle lease is charged, and never changed. It names its client, login,
   session, the group that paid, the requested and serving definitions, protocol and outcome, its attempts, its cost with
   the exchange rate, and the budgets it was charged to. A request that never reached a model names no server or serving
-  definition, and has no attempt. At most one attempt is charged.
-- An idle lease's record is unique by lease and start. A record written by reconciliation is marked as such.
+  definition, and has no attempt.
+- An idle lease's record is unique by lease and start. A record written by reconciliation, or charged at the estimate, is
+  marked as such. An admin's correction is a record of its own, with an amount and a reason.
 
-**Audit entry.** Written in the same transaction as the change it records, never changed, and without secrets. DECK keeps
-its own.
+**Audit entry.** Written in the same transaction as the change it records, never changed, without secrets, and with people
+by id only. DECK keeps its own.
 
 **DEALER settings.** One row. DEALER won't start if its company currency differs from the configuration's.
 
 ### DECK
 
-**DECK settings.** One row per server; DEALER checks its type against its own record, and every call names DEALER's id
+**DECK settings.** One row per server, with the one currency it uses. DEALER checks its type against its own record, and every call names DEALER's id
 for the server, which the server checks.
 
 **Provider account.** Only on an external server, for its one provider. Its secret never leaves DECK. Disabling it evicts
-its leases at their next request boundary; it can't be deleted while it holds leases.
+its leases at their next request boundary; it can't be deleted while it holds leases. After it fails, DECK avoids it for a
+while.
 
 **DECK limit.** On the server, one provider account or one local worker, and on a real definition or every model. A limit
-on money is in the currency the provider charges.
+on money is in the server's currency, and one on a worker counts every request running there.
 
 **Model profile**, with its speeds, its prices and their start dates, and its loading and wake times.
 - On a local server, it has an engine and a total amount of memory, never a list or a number of workers.
@@ -811,21 +918,24 @@ on money is in the currency the provider charges.
   window never change.
 - Disabling it evicts its leases at their next request boundary; it can't be deleted while it holds leases.
 
-**Worker.** It belongs to a local server; its address and engine key never leave DECK. It has an amount of memory, the
+**Worker.** It belongs to a local server; its address and engine keys never leave DECK. It has an amount of memory, the
 engines it runs, and an idle and a load power figure. Disabling it ends its leases once their current answers finish; it
-can't be deleted while a lease runs on it.
+can't be deleted while a lease runs on it. After it fails, DECK avoids it for a while.
+
+**Model instance.** It runs one profile on one or more workers, all with the profile's engine, and has at most one live lease.
+Its workers and their memory never change. DECK records it before starting it, and keeps it until it has stopped.
 
 **Lease cap.** At least one lease, on a definition and everything below it.
 
 **Lease.**
-- Its profile, provider account and workers never change. A session holds at most one live lease on a profile, and
+- Its profile, provider account and model instance never change. A session holds at most one live lease on a profile, and
   acquiring it again returns the same lease.
-- The live leases on a worker never need more memory than it has. A split's workers all run its engine.
-- Only a handover changes its session, in one step, while nothing is in flight. It starts at LOADING or READY: waiting
-  is DEALER's. An operation that names a session other than its `session_ref` is refused.
+- The live leases on a worker, leaving out those ending to make room, never need more memory than it has.
+- Only a handover changes its session, in one step, while nothing is in flight. It starts at WAITING_FOR_ROOM,
+  LOADING or READY; waiting in a queue is DEALER's. An operation that names a session other than its `session_ref` is refused.
 
 **DECK limit counter.** Changes atomically; a request counts when DECK sends it to the provider, with a hold until its cost
-is known.
+is known. When DECK restarts, its holds count as used.
 
 **Usage record.** One per attempt or per idle lease, written once, never changed; it names the request id and attempt, or
 the idle lease's start, and the lease, the session, the profile and the provider account.
@@ -836,46 +946,46 @@ The order each follows when several things could apply.
 
 ### Effective access
 
-1. A user, or an agent without an owner, may use whatever any of its access policies in force grants: the company-wide ones, those of its groups and the groups above them, and its own. With none, it may use nothing.
+1. A user, or an agent without an owner, may use whatever any of its access policies in force grants: the company-wide ones, those of its groups and the groups above them, and its own. A group an admin has excluded it from doesn't count. With none, it may use nothing.
 2. A grant allows a request when it covers the definition the request names, the definition that would serve it, or the server it would run on. So a virtual model that no policy mentions can be requested, and only models the client may already use serve it.
-3. The request's priority is the highest of the policies that allow it.
+3. For each model and server that could serve the request, its priority is the highest of the policies that allow it there.
 4. An agent with an owner may use what its owner may. If the agent or any of its groups has access policies, it may use only what those in force also grant, at the lower of the two priorities.
 5. A subagent may use what its client may, if every subagent policy that covers it allows it too, at the lowest of their priorities.
 
 ### Budgets for a request
 
-1. A branch can pay for a model when a company budget covers it and every limit on the branch that covers it has room, after holds: the company budget, the caps under it, and the client's own caps. The smallest effective limit binds. A subagent's request also needs room in every subagent cap that covers it.
-2. When a request arrives, DEALER refuses it if no branch can pay for any model that could serve it, not even the cheapest. It says that no budget covers the model, or which one ran out and when it renews. Fallbacks to a compatible model come in v3 (#146). Otherwise, the request counts towards the REQUESTS limits of the branch likeliest to pay.
-3. Once DEALER has chosen the model, the branch with the most room left pays: the one whose tightest limit, rate limits aside, has the largest share left. DEALER holds an estimate on its limits as it takes the lease, or as the request starts on the lease its session has. If another branch was counted, the count moves too.
-4. A further attempt elsewhere is checked and held again. The end of the request settles the hold, and the usage record keeps the group that paid and the budgets charged.
+1. A branch can pay for a model when at least one company budget covers it and every limit that covers it has room, after holds: those of every such company budget, the caps under them on the branch, the client's own caps, and the group's default per-member limit. The smallest effective limit binds. A subagent's request also needs room in every subagent cap that covers it.
+2. When a request arrives, DEALER refuses it if no branch can pay for any model that could serve it, not even the cheapest. It says that no budget covers the model, or which one ran out and when it renews, or that the request could never fit. Fallbacks to a compatible model come in v3 (#146).
+3. Once DEALER has chosen the model, the branch with the most room left pays: the one whose tightest limit, rate limits aside, has the largest share left. DEALER holds an estimate on its limits as it takes the lease, or as the request starts on the lease its session has, and the request counts towards its REQUESTS limits.
+4. A further attempt elsewhere is checked and held again. The end of the request settles the hold, and the usage record keeps the group that paid and the budgets charged. If DEALER or DECK failed, neither the client nor the group pays, and the cost counts against the company budgets.
 
 ### A request on DECK
 
-1. On an external server, DECK picks the provider account: the first, in order, whose limits have room. A lease keeps one account for its whole life; when that account is used up, DECK says so, and DEALER replaces the lease with one on another account.
+1. On an external server, DECK picks the provider account: the first, in order, whose limits have room and that hasn't just failed. A lease keeps one account for its whole life; when that account is used up, DECK says so, and DEALER replaces the lease with one on another account.
 2. At least one DECK limit must cover the model, on the server, the account or the worker. On an external server, one must limit money or tokens. Otherwise DECK refuses.
 3. Every DECK limit that covers the model must have room, after holds. Otherwise DECK refuses.
 
 ### Choosing a local lease's workers
 
-1. If the model is already loaded with no lease on it, DECK uses it where it is.
-2. Otherwise DECK looks at the workers that run the profile's engine and have free memory. Only models with a lease take up memory: one whose lease has ended stays loaded, but its memory counts as free.
+1. If an instance of the model is running with no lease on it, DECK uses it.
+2. Otherwise it starts another. It looks at the active workers that run the profile's engine, haven't just failed and have free memory, even if they already run other models or this one. Only instances with a lease take up memory: one whose lease has ended keeps running, but its memory counts as free.
 3. It picks as few workers as possible; then ones already switched on; then those with the fewest models in use. A model too big for one worker is split, with slightly more memory in total, and DECK decides how much goes on each.
-4. To make room, it unloads models without a lease, the one unused for longest first.
-5. If there still isn't room, it refuses, and the request waits in DEALER's queue.
+4. To make room, it stops instances without a lease, the one unused for longest first.
+5. If there still isn't room, it ends as few as possible of the leases DEALER allows it to, and grants the new lease as WAITING_FOR_ROOM. If that wouldn't make room either, it refuses, and the request waits in DEALER's queue.
 
 ### A user's first sign-in
 
 1. DEALER checks the token against an identity provider in its configuration, audience included. If the token has no email, as with Cognito, DEALER asks the provider for it.
-2. With no login matching the token's issuer and subject, DEALER links the login to a user an admin created with the same email, if nobody has ever signed in as that user, the admin chose this identity provider for them, and the provider has verified the email. Failing that, it creates a user, if the identity provider's switch for automatic creation is on; otherwise it refuses. The new user has no owner.
-3. It adds the user to the groups its token's groups map to. With none, the user counts as being in the default group.
+2. With no active login matching the token's provider and subject, DEALER links the login to a user with the same email, if nobody has ever signed in as that user or an admin has let them be linked again, the admin chose this identity provider for them, and the provider has verified the email. Failing that, it creates a user, if the identity provider's switch for automatic creation is on, the email is verified and no one has it, and the identity was never revoked; otherwise it refuses. The new user has no owner.
+3. It adds the user to the groups its token's groups map to, except any an admin has excluded them from. With none, the user counts as being in the default group.
 
 ### Placing a request in a session
 
 1. A subagent marker: the subagent's own session, found by its agent id and linked to its parent's, if DEALER finds that. The subagent policies apply either way.
-2. A session header: the client's session it names, by the client's own id or by DEALER's.
+2. A session header: the client's session it names, by the client's own id or by DEALER's. Of that session and its side sessions, the request goes to the one whose conversation it continues; failing that, to one whose lease can serve the model it asks for; failing that, to a new side session, if the session already has another model.
 3. Continuation: the session whose last prompt and answer the request starts with. If the request goes on with that answer's subagent task instead of the tool's result, it's a forked subagent, with its own linked session.
 4. The delegation: a first user message that is exactly the task in a subagent-tool call of one of the client's sessions opens that session's subagent.
-5. Otherwise a new top-level session, on the DECK server and model with the longest shared prefix.
+5. Otherwise a new top-level session, on the DECK server and model of whichever of the company's sessions shares the longest prefix with it.
 
 A lookup may read a replica. A match there is reliable, since a stale fingerprint is an earlier state of the same chain;
 a miss is read again from the primary before DEALER opens a session, recognises a subagent or splits one off. Permissions
@@ -883,18 +993,21 @@ are always read from the primary, and a request joins a session only if it's sti
 
 ### Getting a lease
 
-1. Free capacity on a profile that can serve the request, trying the DECK server its session was last on first.
-2. A handover from another session of the same client that has nothing in flight.
-3. Reclaiming a lease with nothing running, once its minimum time has passed: at once from a client of equal or lower priority, or after the lease idle time from one of higher priority.
-4. Evicting lower-priority leases, as few as will make room, once their minimum time has passed, if the eviction budget, the lease caps and `lease_eviction_disabled` allow it. DEALER names the leases it may evict, and DECK says which of them would make room. In v1, an answer being written is never cut off. An evicted request is queued again with its context, in its old place.
-5. Otherwise the request waits in DEALER's queue, until its time limit.
+1. The candidates are the profiles the client may use and some branch can pay for, each with its own priority. With none, DEALER refuses the request.
+2. Free capacity on a candidate, trying the DECK server its session was last on first.
+3. A handover from another session of the same client that has nothing in flight.
+4. Reclaiming a lease with nothing running, once its minimum time has passed: at once from a client of equal or lower priority, or after the lease idle time from one of higher priority.
+5. Evicting lower-priority leases, as few as will make room, once their minimum time has passed, if the eviction budget, the lease caps and `lease_eviction_disabled` allow it. DEALER names the leases it may evict; in one step, DECK ends those it needs to and grants the new lease, which waits for its room. In v1, an answer being written is never cut off. An evicted request is queued again with its context, in its old place.
+6. Otherwise the request waits in DEALER's queue, until its time limit.
+
+After two failed attempts, the client gets an error.
 
 ### Serving the queue across instances
 
-1. Every instance runs a loop every few hundred milliseconds, plus a random delay. It claims the lease requests whose connections it holds, in priority order, each by a conditional write.
+1. Every instance runs a loop every few hundred milliseconds, plus a random delay. It claims the lease requests whose connections it holds, each by a conditional write, in the order of their candidates' highest priority.
 2. It routes each request, in parallel, following the order above.
-3. It takes the lease in one transaction, holding the DECK server's advisory lock for a few milliseconds: it counts the server's leases and reservations, reads concurrency and lease reductions from its short cache of DECK's profiles, and succeeds only if the profile has a slot, no higher-priority request still waiting could use it, an eviction's victim isn't already being evicted, and a handover's other session still holds the lease with nothing in flight. The same transaction places the request's budget holds.
-4. After the commit it calls DECK. If DECK refuses, the request goes back in the queue with its enqueue time. The queue orders claims, not takes, so a slow routing holds nobody up.
+3. It takes the lease in one transaction, holding the DECK server's advisory lock for a few milliseconds: it succeeds only if DECK's last report leaves a free lease on the profile after the takes made since, or there are leases to evict that aren't being evicted already; no higher-priority request still waiting could use it; a handover's other session still holds the lease with nothing in flight; and the branch can still pay. The same transaction places the request's budget holds.
+4. After the commit it calls DECK. DECK has the final say: if it refuses, the request goes back in the queue with its enqueue time. The queue orders claims, not takes, so a slow routing holds nobody up.
 
 ## 8. Rules
 
@@ -903,9 +1016,9 @@ The invariants that must always hold, by topic.
 ### Identity and names
 
 - Every entity's id is a UUID v7.
-- A name is unique among entities of its kind in the deployment that aren't deleted. An agent's is unique among its owner's agents, so two users can each have a `coding-agent`; model definitions are unique in the catalogue, DECK servers among servers, and profiles on their server. Names can change; everything refers to ids.
+- A name is unique, ignoring case, among entities of its kind in the deployment that aren't deleted. An agent's is unique among its owner's agents, so two users can each have a `coding-agent`; users and agents without an owner share one set of names; a policy a user wrote is unique among their own; model definitions are unique in the catalogue, DECK servers among servers, and profiles on their server. Names can change; everything refers to ids.
 - A deleted entity's name can be used again.
-- An automatically created user whose name is taken gets their email added to it.
+- An automatically created user whose name is taken gets their email added to it. An email belongs to one user, ignoring case, so one that's taken, or not verified, creates nobody.
 - A client's type never changes.
 - A changeable entity has a version, and a change based on an old version is refused. Last-used times and memberships from an identity provider don't raise it.
 
@@ -914,16 +1027,16 @@ The invariants that must always hold, by topic.
 - One company per deployment, and no tenants. If DEALER + DECK is ever offered as a service, each customer gets a deployment of its own.
 - The company's name, currency and identity providers are configuration. DEALER remembers the currency, and won't start if it changes.
 - Only users are admins, and only admins grant the role. Like any change, an admin's needs an OAuth2 sign-in with the management permission: a request made with an API key, or with an agent's sign-in, never has it.
-- A deployment's first admins come from a Flyway migration of its own, kept in a private repository with a second person's approval.
-- Admins manage everything in DEALER. They manage provider accounts, DECK limits and prices on each DECK server itself (#143), so a provider's secret never passes through DEALER.
-- There can be several admins. The last one can't be removed, checked in the same transaction as any role change, disabling, deletion or blocking.
-- Every change is recorded: who made it, what changed and when. Searching the records comes in v3 (#142).
+- A deployment's first admins come from Flyway migrations of its own, which run once each, kept in a private repository with a second person's approval.
+- Admins manage everything in DEALER. They manage provider accounts, DECK limits and prices on each DECK server itself (#143), so a provider's secret never passes through DEALER. Each DECK server recognises admins by a group in the identity provider's token, so a new admin is added to that group as well as in DEALER.
+- There can be several admins. The last active, unblocked one with a usable OAuth2 login can't be removed, checked under a lock in the same transaction as any role change, disabling, deletion or blocking.
+- Every change is recorded: who made it, what changed and when, with people by id only. The records are kept 24 months by default. Searching the records comes in v3 (#142).
 
 ### What users may do themselves
 
-- Create and revoke their own API keys.
+- Create and revoke their own API keys. Revoking one stops its answers within seconds.
 - Manage the agents they own, and create agents if a policy grants it.
-- Restrict their agents and subagents, with policies and caps attached to their agents, or to themselves for their subagents.
+- Restrict their agents and subagents, with policies and caps they write and attach to their own agents, or to themselves for their subagents. They can change only those, and they're deleted with them.
 - See their own usage, and what's left of their budgets.
 - Every change needs the management permission, so a stolen API key can't be used to create more.
 - Everything else, such as groups, models, budgets and what people may use, is for admins.
@@ -937,20 +1050,20 @@ The invariants that must always hold, by topic.
 - Disabling a client, an owner or a group ends the affected clients' sessions at once: their streams stop and their leases are released.
 - A user may create agents they own only if their effective access grants it.
 - An agent gets its owner's effective access and counts against its owner's budgets. Its own groups and policies can only narrow them. A policy of its own that has ended, or hasn't started, grants nothing; an agent never given one gets what its owner has. An agent without an owner uses its own groups as its branches.
-- Admins can move an agent to another owner, or to none.
+- Admins can move an agent to another owner, or to none. That removes its old owner's policies from it, and is refused if the new owner has an agent of the same name.
 - A user with an OAuth2 login who isn't seen through the provider for a configurable time, 30 days by default, is disabled for inactivity, with their agents. Signing in again enables them, unless an admin disabled them.
 
 ### Groups
 
 - A group has at most one parent, and the tree has no cycles.
 - One group is the default group, set by admins; a new deployment starts with one.
-- A client can be in a group through an admin and through several identity providers at once; any one is enough. A token from one provider changes only the memberships that provider gave.
+- A client can be in a group through an admin and through several identity providers at once; any one is enough. A token from one provider changes only the memberships that provider gave, and a token older than the newest one seen changes none.
 - A group can't be deleted while it has members, or child groups that aren't deleted.
 - Removing an identity provider's last mapping to a group ends the memberships it gave there.
 - Disabling a group blocks its members and the members of its child groups until it's enabled again. Their own state doesn't change.
 - A client is blocked when any of its groups, or any group above them, is disabled, even if it's also in an active group. For blocking, a disabled group wins; for access, policies add up, and for budgets, branches do.
-- An admin can't remove a membership that came from an identity provider.
-- A user, or an agent without an owner, that's in no other group counts as being in the default group, however it lost its last one, and leaves it on joining another. So the default group should have a small limit of its own: without any group, a client could spend the whole company budget.
+- An admin can't remove a membership that came from an identity provider, but can exclude a client from a group, and so from the groups below it. That applies at once, whatever the provider says, until an admin lifts it.
+- A user, or an agent without an owner, that's in no other group counts as being in the default group, however it lost its last one, and leaves it on joining another. In a new deployment its default per-member limit is zero, so someone in no other group can't spend anything until an admin raises it.
 
 ### Access policies
 
@@ -958,40 +1071,45 @@ The invariants that must always hold, by topic.
 - A client or a group can have several access policies. A group's apply to the groups below it too.
 - Each grant stands alone: a grant on a virtual model and a DECK-server grant mean that virtual model wherever it runs, plus any model on that server.
 - A grant on a virtual model lets a client request it, not the models behind it by name. A virtual model that no policy mentions can be requested too, served only by models the client may already use. A grant on a model or a variant covers everything below it.
-- Priority sits on the policy. To give two models different priorities, use two policies. When several policies allow the same model, the highest priority counts.
+- Priority sits on the policy. To give two models different priorities, use two policies. When several policies allow the same model, the highest priority counts. A request for a virtual model has a priority for each model that could serve it: the highest orders the queue, and a lease or an eviction uses its own model's.
 - A policy that has ended, hasn't started or is disabled grants nothing. Clients that lose access have their sessions ended at once.
 - With no access policy, a client may use nothing. There's no default policy.
 - A company-wide policy, switched on by admins, applies to everyone. A policy linked to no one applies to no one, so a forgotten link never grants access to everyone.
+- A policy's `company_wide` and `for_subagents` switches are set when it's created and never change, so a policy that restricts can't become one that grants.
 - A policy in use can't be deleted.
 
 ### Budgets
 
-- No company budget, or no access policy, always means no use. Limits below the company budget only restrict: a group without one may spend the whole company budget, and the admin screens show which groups have none.
-- Company budgets are at the top, and only they have start and end dates. Every other budget caps one named budget above it, and has exactly one holder, a client or a group. It applies until it's deleted, and only while its holder is in the group that holds the budget above it.
+- No company budget, or no access policy, always means no use. A request must fit every company budget that covers its model: a disabled one has no room, and one that has ended no longer counts. Limits below the company budget only restrict: a group without a cap may spend the whole company budget, within its members' default limits, and the admin screens show which groups have none.
+- Every group has a default per-member limit, set when it's created: an amount of money a day, in UTC, for each member and their agents, from the moment they join. It's the group they're directly in that counts, not those above it. A cap with a money limit that an admin gives one member in that group replaces it for the models the cap covers.
+- The default limits of several groups add up, since each is that group's own money. A group that shouldn't pay for its members gets zero.
+- Company budgets are at the top, and only they have start and end dates. Every other budget caps one named budget above it, and has exactly one holder, a client or a group. It applies until it's deleted, and only while its holder, or an agent's owner, is in the group that holds the budget above it.
 - Each limit has its own renewal, and a budget can have one limit per kind, renewal and period, such as £1,000 a month and £50 a day. A cap takes its parent's model rules, not its renewal.
 - A lower level may restate a higher level's limit only with the same kind and renewal and an amount no larger, checked when its own amount changes, and may add limits of any kind and renewal. Limits with different renewals are never compared, so a company can budget in months and its staff in days. The caps under one budget may add up to more than it.
 - Each level keeps its own values. A request needs room in every limit on its branch, so the smallest binds; the API shows each limit's effective value. Nothing is rewritten when a higher limit falls below a lower one.
 - A client's cap on a company budget is its overall cap across all its branches. A client in groups draws only through them.
 - A policy with several limits is spent as soon as any one of them is.
-- Once DEALER has chosen the model, it holds an estimate, the prompt's tokens plus `max_tokens` or a configurable default, on the paying branch's budgets; room is the limit minus what's used and held. The end of the request settles the hold, and a failure releases it. Each hold is stored, so after a crash another instance releases or settles exactly what was held.
-- Requests count when they start: towards DEALER's budgets on arrival, and towards DECK's limits when DECK sends the request to the provider. Cancelled and cut requests count; one that never reached a provider because DEALER or DECK failed doesn't. A request placed again counts once for DEALER, and once per attempt that reached the provider for DECK.
+- Once DEALER has chosen the model, it holds an estimate, the prompt's tokens plus a usual answer length from its configuration, or `max_tokens` if that's smaller, on the paying branch's budgets; an unusually long answer can go slightly over. Room is the limit minus what's used and held. The end of the request settles the hold, and a failure releases it. Each hold is stored, so after a crash another instance releases or settles exactly what was held.
+- A request counts towards DEALER's budgets once it has a model, after a check on arrival, and towards DECK's limits when DECK sends it to the provider. Cancelled and cut requests count; one that never reached a provider because DEALER or DECK failed doesn't. A request placed again counts once for DEALER, and once per attempt that reached the provider for DECK.
 - The model rules of one budget add up, and its weeks start on Monday.
 - An idle lease that costs something is charged to the budgets that paid for its session's last request. When a client's budget runs out, DEALER releases those leases.
 - A ROLLING limit is counted in 60 time slots per window. A RATE limit is a token bucket, refilled from the database's clock; at the limit, `Retry-After` says when enough has refilled.
 - Tokens are input plus output, cached tokens included.
-- A new request is refused when there's no room; a running one finishes. A client over its own rate limit gets 429 with Retry-After.
+- A new request is refused when there's no room; a running one finishes. A client over its own rate limit gets 429 with Retry-After, unless the request could never fit, which DEALER says instead.
 - Calendar periods run in UTC, with no proration, and a request's start decides its period. A changed amount applies at once. A one-off budget's top-up raises its amount.
 - A request stays charged to the budgets that covered it, even if the client later moves to another group. Its usage record names the group that paid. Only the attempt that served it is charged to the client.
+- When DEALER or DECK fails, the client and their group aren't charged, since they'd pay again when they retry; the cost counts against the company budgets. A client who cancels pays for what was used. A cost DECK hasn't reported after a day is charged at the estimate, marked as one.
+- An admin can correct a wrong charge with a usage record that has an amount and a reason. The original record never changes.
 - Warnings at a threshold, 80% unless the admins change it, come in v3 (#145).
 
 ### DECK, money and secrets
 
 - DECK serves a model only if a DECK limit covers it, and every limit that covers it has room, after holds. On an external server, one must limit money or tokens: a limit on requests alone doesn't cap spending.
-- DECK computes each request's cost and model time, and reports what's left of its limits to DEALER.
-- Money is always an amount with its currency. DEALER's budgets and displays use one company currency; costs in other currencies are converted at the ECB's most recent rate, which DEALER fetches daily, for enforcement too. A DECK limit on money is in the currency its provider charges, so DECK converts nothing.
+- DECK computes each request's cost and model time, and reports what's left of its limits to DEALER. A limit on a worker counts every request running there. When DECK restarts, its holds count as spent, since the provider may have charged.
+- Money is always an amount with its currency. DEALER's budgets and displays use one company currency; costs in other currencies are converted at the ECB's most recent rate, which DEALER fetches daily, for enforcement too. Each DECK server has one currency, so DECK converts nothing.
 - Prices have start dates: token prices, reserved capacity's and electricity's. A request uses the prices valid at its start.
 - Each DECK server works out what an idle lease costs. On a local server, a board's idle power is shared by every lease on it, and the extra power of inference by those running requests.
-- No database holds a secret. A login keeps a hash, or an issuer and a subject; a provider account and a worker's engine key keep a secret reference.
+- No database holds a secret. A login keeps a hash, or a provider's name and a subject; a provider account and a worker's engine keep a secret reference.
 - A provider account's secret never leaves DECK, and DEALER never refers to provider accounts at all.
 
 ### Models
@@ -999,6 +1117,7 @@ The invariants that must always hold, by topic.
 - Model definitions form a tree with no depth limit and no cycles. A definition's kind, MODEL or VIRTUAL, is set at the top and inherited by every child.
 - Only a top-level real model has weights, an architecture and capabilities. A variant adds named fields (quantisation, MTP, and new kinds as needed) and can't change what it inherits; a virtual definition's children may add any criterion.
 - A definition's parent and kind never change. To move a model, create a new definition.
+- A DECK server never replaces its catalogue with an older one. If it holds a newer one, because DEALER was restored from a backup, it answers with its version, and DEALER moves past it.
 - A request may name a definition at any level. Any profile linked to it or below it can serve it, a variant's own variants included, but never a sibling or the parent.
 - A profile links to the most specific definition its server knows. Two DECK servers serve the same model when their profiles link to the same definition.
 - A virtual model covers a real one when the real one has every attribute it sets, and its profile offers at least its minimum context window. An attribute a model doesn't record never matches.
@@ -1008,13 +1127,16 @@ The invariants that must always hold, by topic.
 ### Leases
 
 - A session holds at most one lease and queues at most one lease request. Acquiring a lease is idempotent per session and profile.
-- A lease keeps its profile, provider account and workers for its whole life. A lease handover moves it to another session of the same client in one step, only while nothing is in flight.
+- A lease keeps its profile, provider account and workers for its whole life. A lease handover moves it to another session of the same client in one step, only while nothing is in flight, and passes on the eviction budget.
+- A session that switches models waits for its requests in flight to end, then gives up its old lease before it gets the new one.
+- Starting a request locks the lease its session holds, so the lease can't be reclaimed at that moment.
 - A subagent has its own lease and never shares one. It takes over its parent's lease while the parent waits, and hands it back.
-- Only a higher priority evicts, ending as few leases as will make room. In v1, an eviction never cuts off an answer being written. Waiting only moves a request up the queue: evictions and the powers of priority 90 use the client's own priority. A lease covered by `lease_eviction_disabled` is never evicted or reclaimed for another client.
+- Only a higher priority evicts, ending as few leases as will make room. DECK ends them and grants the new lease in one step, as WAITING_FOR_ROOM; its memory counts as taken from then on, so no one else gets what's freed. If its request is cancelled, DECK releases it and keeps the leases that haven't ended yet. In v1, an eviction never cuts off an answer being written. Waiting only moves a request up the queue: evictions and the powers of priority 90 use the client's own priority. A lease covered by `lease_eviction_disabled` is never evicted or reclaimed for another client.
 - Once its minimum time has passed, a lease with nothing running goes to a waiting client of equal or higher priority at once, and to one of lower priority after the lease idle time. DEALER decides, since it sees every request and who's waiting.
 - DEALER releases a lease when it has been idle for the lease idle time, 15 minutes by default, or reaches its maximum lifetime. DECK ends one as ABANDONED only when DEALER's heartbeats stop.
-- Each heartbeat lists every lease DEALER holds on the server, with its session, and a version. DECK releases a live lease missing from it unless it's younger than one heartbeat interval, corrects a `session_ref` that differs, and ignores a list older than the last it applied, answering with the version it holds. DEALER then moves its own version past it, so a DEALER restored from a backup isn't ignored. Nothing pending is persisted: releases and evictions are retried in memory, and the heartbeat repairs the rest.
-- A load, an engine or a board that fails ends its leases as FAILED, and DEALER places their requests elsewhere.
+- Each heartbeat lists every lease DEALER holds on the server, with its session, and a version that rises with every change to a lease. Every acquire, handover and release carries the version it produced. DECK releases a live lease missing from it unless it's younger than one heartbeat interval, corrects a `session_ref` that differs, and ignores a list older than the newest version it has seen, answering with that version. DEALER then moves its own version past it, so a DEALER restored from a backup isn't ignored. Nothing pending is persisted: releases and evictions are retried in memory, and the heartbeat repairs the rest. While DEALER's database is down, its heartbeats say it's alive but carry no list, and DECK keeps its leases.
+- A load, an engine or a board that fails ends its leases as FAILED, and DEALER places their requests elsewhere. After two failed attempts, the client gets an error.
+- DECK avoids a board or a provider account that has just failed, for longer each time.
 - Disabling a worker lets its current answers finish, then ends its leases, and DEALER places them elsewhere.
 - When a lease's provider account is used up, DEALER replaces the lease with one on another account.
 - A lease DECK no longer has costs the client no failed request: DEALER places it again, once, as a second attempt, and the lost attempt isn't charged to the client.
@@ -1025,11 +1147,12 @@ The invariants that must always hold, by topic.
 - Adding to the queue runs in parallel, with one lease request per session.
 - Claims and takes are conditional writes. A take holds the DECK server's advisory lock for a few milliseconds, never across a call to DECK.
 - The queue orders claims, not takes.
-- A request expires unless its instance keeps it alive. A frozen instance's write on an expired request fails. An expired request that DECK was already serving is kept until DECK reports what it used, so it's still charged.
+- A request expires unless its instance keeps it alive. A frozen instance's write on an expired request fails. An expired request that DECK was already serving is kept until DECK reports what it used, which the company pays for.
 - Every lease operation on DECK names the session it expects.
 - A pod being replaced drains: it accepts nothing new, but serves its own queue and streams until it's empty or a configurable deadline passes, answering `503` with `Retry-After` to what's still queued. Migrations work with the previous release.
 - Reads may go to replicas, except for permissions, which always come from the primary. An instance never reads back its own write, and a session lookup that misses is read again from the primary.
-- Every instance checks the answers it's streaming again every few seconds, and stops those whose client may no longer have them.
+- Every instance checks the answers it's streaming again every few seconds, and stops those whose client may no longer have them, or whose login was revoked.
+- DEALER's database is backed up continuously, so a restore loses minutes at most. The recovery steps include checking for keys revoked and people disabled in that gap. Usage that can't be matched to anyone counts as the company's cost.
 
 ### DECK servers
 
@@ -1047,11 +1170,13 @@ The invariants that must always hold, by topic.
 - DEALER sees a profile's id, name, definition, context window, speeds, quote, prices, concurrency, readiness, loading time, lease reductions and free leases. The upstream model name, engine, memory, workers and power draw stay inside DECK. DEALER keeps no copy of profiles; each instance caches them for a few seconds.
 - Readiness, free leases, lease reductions and the quote are worked out as the server runs, not stored.
 - On a local server, a profile says which engine it needs and how much memory in total, never which workers or how many. A model that should have a worker to itself asks for all its memory. An external profile has an optional maximum concurrency.
+- A worker runs as many model instances as its memory allows, of different models or of the same one, and DECK starts another when there's room. In v1 each serves one lease at a time.
+- DECK records every instance it starts, with its workers, address and last use, so it finds them again after a restart. Each worker has a program that starts and stops them when DECK asks.
 - Free leases and lease reductions follow from the workers' free memory. Each number assumes that only that model is taken, and switched-off workers count. DECK sends the new numbers with every lease it grants or ends. DEALER's are estimates, and DECK has the final say.
 - DECK reports each profile's prefill and decode speeds on the workers it would use now, quiet and busy, and how many leases it has at each. They're measured per number of workers, and a combination that hasn't been measured is unknown.
 - Every lease cap that covers a profile must have room. Over a cap, acquiring a lease answers 409 with the leases that block it.
 - A profile's ACE results are its own: model cards are profile data. Power figures belong to its workers.
-- A profile whose board is switched off is ASLEEP, and its wake time covers booting and loading. A DECK server for BC-250 boards can switch one off after a configurable time with no lease using it (#45).
+- A profile that could only run on workers that are switched off is ASLEEP, and its wake time covers booting and loading. A DECK server for BC-250 boards can switch one off after a configurable time with no lease using it (#45).
 - Disabling a profile evicts its leases once their current answers finish, and DEALER places the sessions elsewhere. A profile that holds leases can't be deleted.
 - A client that routes its own work can see each model it may use with its free leases at each speed, lease reductions, readiness, loading time and prices: counts only, never who holds a lease (#149).
 
@@ -1060,6 +1185,7 @@ The invariants that must always hold, by topic.
 - A session belongs to one client, and its parent and children belong to the same client. Sessions form a tree with no depth limit.
 - A client session id is at most 200 characters and unique among the client's open sessions.
 - A session has no priority, budget or login of its own. Its priority comes from its client's access policies.
+- A request that asks for a model its session's lease can't serve is a switch of model if it continues the conversation. Otherwise it goes to a side session, with a lease of its own and the same access and budgets. A subagent's side session follows the subagent policies too.
 - A session remembers the DECK server it was last on, and DEALER tries it first, since its prompt may still be cached there.
 - A session is idle only when every session below it is too, so a parent waiting for its subagents stays open. That doesn't keep its lease.
 - A session ends when the client closes it, when it's idle for longer than the session idle time, when its parent ends, when its client is blocked, disabled or deleted, or when the client may no longer use its model.
@@ -1070,10 +1196,10 @@ The invariants that must always hold, by topic.
 ### Subagents
 
 - A recognised subagent gets its own session from its first request, even when its session header names the parent's, and its own agent id, if it sends one, names that session. One recognised neither way shares its parent's session until they diverge, and the session that splits off has no parent link.
-- A subagent policy covers the subagents of the client it's attached to and of the agents that client owns, of a group's members, or of the whole company.
+- A subagent policy covers the subagents of the client it's attached to and of the agents that client owns; of everyone in a group and the groups below it, and of the agents they own, at every level; or of the whole company.
 - Subagent policies only restrict: a subagent may do something only if every one that covers it allows it, and every subagent cap has room. With none, it can do whatever its client can. One that has ended, hasn't started or is disabled allows nothing.
 - A request whose marker says it comes from a subagent follows them, even when DEALER can't find its parent.
-- A subagent's usage counts against its client's branch. Subagent caps are limits inside it, with no money of their own.
+- A subagent's usage counts against its client's branch. Subagent caps are limits inside it, with no money of their own; a group's counts when that group's branch pays.
 - Markers and prompts are written by the client, so they aren't a security boundary: only an agent with logins of its own enforces.
 
 ### Deletion
@@ -1082,7 +1208,8 @@ The invariants that must always hold, by topic.
 - A group can't be deleted while it has members or child groups, nor the default group until another is chosen. Its mappings and caps go with it.
 - An access policy can't be deleted while it's in use, nor a budget while it has caps below it.
 - Deleting a model definition is soft (see Models). A DECK server can't be deleted while a grant or budget rule names it, nor while it holds leases. Nor can a profile, a provider account or a worker that has a lease.
-- A revoked OAuth2 login's issuer and subject are kept for good, so automatic creation never brings it back. A session's fingerprint is deleted when it ends.
+- A revoked OAuth2 login's provider and subject are kept for good, so automatic creation never brings it back; only an admin can let that person be linked again. A session's fingerprint is deleted when it ends.
+- Usage records and audit entries are kept 24 months by default. Whatever a usage record still refers to stays as a tombstone, its id, its type and an anonymised name, so personal data can be erased while the cost history stays. An ended session is kept as long as a usage record names it.
 
 ## 9. Who owns what
 
@@ -1092,10 +1219,10 @@ Each entity has one service as its source of truth, and the other never changes 
 
 - Clients, their owners and admin roles
 - DECK servers: their names, types, addresses and key files
-- Requests with their holds, lease requests with their reservations, and evictions
+- Requests with their holds and attempts, lease requests with their candidates, and evictions
 - Logins
 - Group mappings (identity providers are configuration)
-- Groups, and each client's memberships
+- Groups with their default per-member limits, and each client's memberships and exclusions
 - Access policies and their grants
 - Budget policies: company budgets and caps, with their limits, counters and model rules
 - The model catalogue
@@ -1107,13 +1234,14 @@ Each entity has one service as its source of truth, and the other never changes 
 
 **DECK**
 
-- Its own settings: its type, and its upstream provider or electricity prices
+- Its own settings: its type and currency, and its upstream provider or electricity prices
 - Provider accounts, and which one serves a request
 - Their secrets, which DECK writes to and reads from the secret store itself
 - DECK limits, on a server, a provider account or a worker, with their counters
 - A copy of the model catalogue's real definitions, pushed by DEALER
-- Leases, and which workers each one runs on
-- Workers, with their memory, engines, power figures and engine keys
+- Leases, and the room they wait for
+- Model instances, and which workers each one runs on
+- Workers, with their memory, engines, engine keys and power figures, and which have just failed
 - Model profiles, with their speeds and prices, and lease caps
 - How many leases it can grant now, and how fast
 - Prices, each request's cost and model time, and what idle leases cost
@@ -1134,10 +1262,10 @@ copy of DEALER's model catalogue.
 
 ```plantuml
 @startuml dealer-deck-domain-model
-' DEALER + DECK domain model (2026-12-08, round 49): entities, keys and relationships.
+' DEALER + DECK domain model (2026-12-08, round 50): entities, keys and relationships.
 ' One company per deployment (D217): there are no tenants, and no organisation entity.
 ' Every mutable root also has a version, and every table the timestamps it needs (D240, D280), left out here.
-' Every id is a UUID v7. Names are unique among entities of their kind in the deployment that aren't deleted.
+' Every id is a UUID v7. Names are unique, ignoring case, among entities of their kind in the deployment that aren't deleted.
 hide circle
 left to right direction
 skinparam nodesep 40
@@ -1162,7 +1290,7 @@ package "DEALER" {
   entity "client" as client {
     * id : uuid <<PK>>
     --
-    * name : text <<unique per owner>>
+    * name : text <<unique per owner; one set without>>
     description : text
     * type : USER | AGENT
     * state : ACTIVE | DISABLED | DELETED
@@ -1172,6 +1300,7 @@ package "DEALER" {
     last_seen_at : timestamptz <<users, through the identity provider>>
     disabled_reason : ADMIN | INACTIVITY
     identity_provider : text <<users an admin creates: the one they link through>>
+    linkable_until : timestamptz <<an admin lets them be linked again>>
     * created_at : timestamptz
     deleted_at : timestamptz
   }
@@ -1206,6 +1335,8 @@ package "DEALER" {
     client_session_id : text <<at most 200, unique among the client's open sessions>>
     parent_id : uuid <<FK session, same client>>
     * is_subagent : boolean <<even if its parent isn't found>>
+    * is_side : boolean <<another model, in its parent's conversation>>
+    requested_model_id : uuid <<FK model_definition, its last request's>>
     * state : OPEN | ENDED
     end_reason : CLOSED | IDLE | PARENT_ENDED | CLIENT_UNAVAILABLE | ACCESS_ENDED
     last_deck_server_id : uuid <<FK; tried first>>
@@ -1237,8 +1368,10 @@ package "DEALER" {
     * type : API_KEY | OAUTH2
     * state : ACTIVE | REVOKED <<expiry follows from expires_at>>
     api_key_hash : bytea <<API_KEY, unique>>
-    issuer : text <<OAUTH2; a provider in configuration>>
-    subject : text <<OAUTH2; unique with the issuer>>
+    key_prefix : text <<API_KEY, visible>>
+    identity_provider : text <<OAUTH2; its name in configuration>>
+    subject : text <<OAUTH2; unique with the provider among active ones>>
+    token_issued_at : timestamptz <<OAUTH2; older tokens change no groups>>
     * created_at : timestamptz
     last_used_at : timestamptz
     expires_at : timestamptz
@@ -1257,6 +1390,7 @@ package "DEALER" {
     description : text
     parent_id : uuid <<FK client_group; null for a department>>
     * is_default : boolean <<exactly one; holds clients in no other>>
+    * member_limit_per_day : numeric <<each member's default, in the company currency; 0 or more>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -1269,15 +1403,23 @@ package "DEALER" {
     identity_provider : text <<its name; all four unique together>>
   }
 
+  entity "group_exclusion" as exclusion {
+    * client_id : uuid <<PK, FK>>
+    * group_id : uuid <<PK, FK; the groups below it too>>
+    --
+    * created_at : timestamptz
+  }
+
   entity "access_policy" as policy {
     * id : uuid <<PK>>
     --
-    * name : text <<unique>>
+    * name : text <<unique per manager>>
+    managed_by_client_id : uuid <<FK client; null for the admins>>
     description : text
     * priority : 1..100
     * lease_eviction_disabled : boolean
-    * company_wide : boolean <<applies to everyone; not linked>>
-    * for_subagents : boolean <<covers only subagents, and only restricts>>
+    * company_wide : boolean <<fixed; applies to everyone, not linked>>
+    * for_subagents : boolean <<fixed; covers only subagents, and only restricts>>
     starts_at : timestamptz
     ends_at : timestamptz
     * state : ACTIVE | DISABLED | DELETED
@@ -1306,12 +1448,13 @@ package "DEALER" {
   entity "budget_policy" as budget {
     * id : uuid <<PK>>
     --
-    * name : text <<unique>>
+    * name : text <<unique per manager>>
+    managed_by_client_id : uuid <<FK client; null for the admins>>
     description : text
     parent_id : uuid <<FK budget_policy, the budget it caps; null for a company budget>>
     holder_client_id : uuid <<FK client; a cap has exactly one holder>>
     holder_group_id : uuid <<FK client_group>>
-    * for_subagents : boolean <<caps only; may have no holder>>
+    * for_subagents : boolean <<fixed; caps only, may have no holder>>
     starts_at : timestamptz <<company budgets only>>
     ends_at : timestamptz <<company budgets only>>
     * state : ACTIVE | DISABLED | DELETED
@@ -1343,25 +1486,38 @@ package "DEALER" {
     refilled_at : timestamptz <<RATE, the database's clock>>
   }
 
+  entity "member_counter" as memberCounter {
+    * group_id : uuid <<PK, FK client_group>>
+    * client_id : uuid <<PK, FK>>
+    * day : date <<PK, in UTC>>
+    --
+    * used : numeric
+    * held : numeric
+  }
+
   entity "lease_request" as leaseRequest {
     * id : uuid <<PK>>
     --
     * session_id : uuid <<FK, unique: one per session>>
     * requested_model_id : uuid <<FK model_definition>>
-    * candidate_profile_ids : uuid[] <<DECK's ids, no FK>>
-    * priority : 1..100
     * enqueued_at : timestamptz <<kept when put back>>
     * expires_at : timestamptz
     claimed_by : text <<a DEALER instance>>
     claimed_until : timestamptz
-    reserved_deck_server_id : uuid <<FK>>
-    reserved_profile_id : uuid <<DECK's id, no FK>>
+  }
+
+  entity "lease_request_candidate" as candidate {
+    * lease_request_id : uuid <<PK, FK>>
+    * deck_server_id : uuid <<PK, FK>>
+    * profile_id : uuid <<PK, DECK's id, no FK>>
+    --
+    * priority : 1..100 <<the highest orders the queue>>
   }
 
   entity "lease_eviction" as eviction {
     * lease_id : uuid <<PK, DECK's lease, no FK>>
     --
-    * session_id : uuid <<FK; counts its eviction budget>>
+    * session_id : uuid <<FK; counts its eviction budget, passed on by a handover>>
     * for_session_id : uuid <<FK session, whose request needs the room>>
     * requested_at : timestamptz
   }
@@ -1371,10 +1527,12 @@ package "DEALER" {
     --
     * session_id : uuid <<FK>>
     login_id : uuid <<FK>>
-    * state : WAITING | RUNNING | UNSETTLED
+    * state : WAITING | RUNNING | UNSETTLED <<over, its cost not known yet>>
     * protocol : CHAT_COMPLETIONS | RESPONSES | MESSAGES
     * requested_model_id : uuid <<FK model_definition>>
     paying_group_id : uuid <<FK client_group>>
+    member_hold : numeric <<on that group's default per-member limit>>
+    member_hold_day : date
     deck_server_id : uuid <<FK, once sent>>
     * instance : text <<the DEALER instance holding the connection>>
     * alive_until : timestamptz <<past it, its instance has crashed>>
@@ -1403,12 +1561,12 @@ package "DEALER" {
   entity "usage_record" as usage {
     * id : uuid <<PK>>
     --
-    * kind : REQUEST | IDLE_LEASE
+    * kind : REQUEST | IDLE_LEASE | CORRECTION
     request_id : uuid <<REQUEST: unique, shared with DECK>>
     lease_id : uuid <<IDLE_LEASE: DECK's lease, unique with started_at>>
     * client_id : uuid <<FK>>
     login_id : uuid <<FK>>
-    * session_id : uuid <<FK>>
+    session_id : uuid <<FK; not for a CORRECTION>>
     paid_through_group_id : uuid <<FK client_group>>
     deck_server_id : uuid <<FK; null if never placed>>
     requested_model_id : uuid <<FK model_definition, REQUEST>>
@@ -1427,16 +1585,20 @@ package "DEALER" {
     * started_at : timestamptz <<decides the budget period>>
     * ended_at : timestamptz
     * reconciled : boolean
+    * estimated : boolean <<DECK never reported the cost>>
+    correction_reason : text <<CORRECTION>>
   }
 
-  entity "usage_attempt" as attempt {
-    * usage_record_id : uuid <<PK, FK>>
+  entity "attempt" as attempt {
+    * request_id : uuid <<PK, no FK: outlives its request's row>>
     * attempt : smallint <<PK; DECK's record has the same pair>>
     --
     * deck_server_id : uuid <<FK>>
     * lease_id : uuid <<DECK's lease, no FK>>
     * started_at : timestamptz
-    * charged : boolean <<only the attempt that served it>>
+    cost_amount : numeric <<once DECK reports it>>
+    cost_currency : char(3)
+    paid_by : CLIENT | COMPANY <<CLIENT for at most one>>
   }
 
   entity "usage_charge" as charge {
@@ -1476,13 +1638,12 @@ package "DEALER" {
     * id : uuid <<PK>>
     --
     * at : timestamptz
-    actor_id : uuid <<a client; null for DEALER itself>>
+    actor_id : uuid <<a client, no FK; null for DEALER itself>>
     * entity_kind : text
     * entity_id : uuid <<no FK: entries outlive entities>>
-    * entity_name : text <<at the time>>
     * action : CREATED | CHANGED | DISABLED | ENABLED | DELETED | PURGED
-    before : jsonb <<never a secret>>
-    after : jsonb <<never a secret>>
+    before : jsonb <<never a secret, a name or an email of a person's>>
+    after : jsonb <<likewise>>
   }
 }
 
@@ -1491,9 +1652,10 @@ package "DECK" {
     * id : boolean <<PK, always true: one row>>
     --
     * server_type : LOCAL | EXTERNAL
+    * currency : char(3) <<of its prices, limits and costs>>
     deck_server_id : uuid <<DEALER's id for this server, once registered>>
     catalogue_version : bigint <<DEALER's version it holds>>
-    lease_list_version : bigint <<the last it applied>>
+    lease_list_version : bigint <<the newest it has seen>>
     upstream_provider : text <<EXTERNAL>>
     upstream_base_url : text <<EXTERNAL>>
   }
@@ -1502,13 +1664,14 @@ package "DECK" {
     * valid_from : timestamptz <<PK, LOCAL>>
     --
     * per_kwh : numeric
-    * currency : char(3)
   }
 
   entity "audit_entry" as deckAudit {
     * id : uuid <<PK>>
     --
-    .. as DEALER's, for DECK's own entities ..
+    actor_identity_provider : text
+    actor_subject : text
+    .. the rest as DEALER's, for DECK's own entities ..
   }
 
   entity "provider_account" as account {
@@ -1517,6 +1680,8 @@ package "DECK" {
     * name : text <<unique>>
     * secret_ref : text <<the store's name, never the secret>>
     * selection_order : integer
+    * failures : integer <<in a row>>
+    avoid_until : timestamptz <<after a failure>>
     * state : ACTIVE | DISABLED | DELETED
     * created_at : timestamptz
     deleted_at : timestamptz
@@ -1531,8 +1696,7 @@ package "DECK" {
     token_count : bigint <<TOKENS>>
     request_count : bigint <<REQUESTS>>
     model_time : interval <<MODEL_TIME>>
-    money_amount : numeric <<MONEY>>
-    currency : char(3) <<MONEY, the currency its provider charges>>
+    money_amount : numeric <<MONEY, the server's currency>>
     * renewal : CALENDAR | ROLLING | ONE_OFF | RATE
     calendar_period : DAY | WEEK | MONTH | YEAR
     rolling_window : interval <<ROLLING, at least 1 minute>>
@@ -1546,7 +1710,7 @@ package "DECK" {
     * slot_start : timestamptz <<PK>>
     --
     * used : numeric
-    * held : numeric <<0 again when DECK restarts>>
+    * held : numeric <<counts as used when DECK restarts>>
     bucket_level : numeric <<RATE>>
     refilled_at : timestamptz <<RATE>>
   }
@@ -1565,8 +1729,7 @@ package "DECK" {
     * output_tokens : bigint
     * cached_tokens : bigint
     * model_time : interval
-    * cost_amount : numeric
-    * cost_currency : char(3)
+    * cost_amount : numeric <<the server's currency>>
     * started_at : timestamptz
     * ended_at : timestamptz
   }
@@ -1613,7 +1776,6 @@ package "DECK" {
     * model_profile_id : uuid <<PK, FK>>
     * valid_from : timestamptz <<PK>>
     --
-    * currency : char(3)
     * input_per_million : numeric
     * cached_input_per_million : numeric
     * output_per_million : numeric
@@ -1624,18 +1786,35 @@ package "DECK" {
     * id : uuid <<PK>>
     --
     * name : text <<unique on the server>>
-    * address : text <<never leaves DECK>>
+    * address : text <<of the program that starts and stops its instances; never leaves DECK>>
     * memory_bytes : bigint
-    * engines : text[]
     idle_watts : integer
     load_watts : integer
     switch_off_after : interval <<no lease using it; null if it stays on>>
-    engine_key_ref : text <<the store's name, never the key>>
+    * failures : integer <<in a row>>
+    avoid_until : timestamptz <<after a failure>>
     * state : ACTIVE | DISABLED | DELETED
   }
 
-  entity "lease_worker" as leaseWorker {
-    * lease_id : uuid <<PK, FK>>
+  entity "worker_engine" as workerEngine {
+    * worker_id : uuid <<PK, FK>>
+    * engine : text <<PK>>
+    --
+    key_ref : text <<the store's name, never the key>>
+  }
+
+  entity "model_instance" as instance {
+    * id : uuid <<PK>>
+    --
+    * model_profile_id : uuid <<FK, fixed>>
+    * state : PLANNED | STARTING | RUNNING | STOPPING
+    address : text <<once started; never leaves DECK>>
+    * created_at : timestamptz
+    last_used_at : timestamptz <<the one unused longest is stopped first>>
+  }
+
+  entity "model_instance_worker" as instanceWorker {
+    * model_instance_id : uuid <<PK, FK>>
     * worker_id : uuid <<PK, FK>>
     --
     * memory_bytes : bigint <<DECK's split>>
@@ -1654,7 +1833,9 @@ package "DECK" {
     * model_profile_id : uuid <<FK, fixed for its life>>
     provider_account_id : uuid <<FK, external only, fixed for its life>>
     * session_ref : uuid <<DEALER's session id, no FK; a handover changes it>>
-    * state : LOADING | READY | RELEASED | EVICTED | ABANDONED | FAILED <<ACTIVE and IDLE worked out>>
+    model_instance_id : uuid <<FK, local only, fixed for its life>>
+    ending_for_lease_id : uuid <<FK lease; ends after its current answer, to make room>>
+    * state : WAITING_FOR_ROOM | LOADING | READY | RELEASED | EVICTED | ABANDONED | FAILED <<ACTIVE and IDLE worked out>>
     * created_at : timestamptz
     ready_at : timestamptz <<the minimum lease time starts here>>
     ended_at : timestamptz
@@ -1665,6 +1846,8 @@ client ||--o{ login : logs in with
 client |o--o{ client : owns
 client ||--o{ membership
 grp ||--o{ membership
+client ||--o{ exclusion
+grp ||--o{ exclusion
 grp |o--o{ grp : parent of
 grp ||--o{ mapping
 policy ||--|{ grant
@@ -1680,9 +1863,14 @@ deckServer |o--o{ budgetRule
 client |o--o{ budget : holds
 grp |o--o{ budget : holds
 limit ||--o{ counter
+grp ||--o{ memberCounter
+client ||--o{ memberCounter
+client |o--o{ policy : manages
+client |o--o{ budget : manages
 client ||--o{ usage
 login |o--o{ usage
-usage ||--o{ attempt
+usage |o..o{ attempt : request id, no FK
+request |o..o{ attempt : request id, no FK
 deckServer ||--o{ attempt
 deckServer |o--o{ usage
 grp |o--o{ usage : paid
@@ -1704,7 +1892,14 @@ request ||--o{ hold
 limit ||--o{ hold
 session ||--o| heldLease
 session ||--o{ eviction
+session ||--o{ eviction : for
 modelDef ||--o{ leaseRequest
+leaseRequest ||--|{ candidate
+deckServer ||--o{ candidate
+modelDef ||--o{ request
+grp |o--o{ request : pays
+deckServer |o--o{ request
+modelDef |o--o{ session
 modelDef ||--o{ heldLease
 deckServer ||--o{ heldLease
 deckServer |o--o{ session : last on
@@ -1713,7 +1908,8 @@ modelDef |o--o{ modelDef : parent of
 modelDef ||--o{ capability
 modelDef |o--o{ grant
 modelDef |o--o{ budgetRule
-modelDef |o--o{ usage
+modelDef |o--o{ usage : requested
+modelDef |o--o{ usage : served
 modelDef |o..o{ deckModelDef : pushed copy, no FK
 deckServer ||..|| deckSettings : by id, no FK
 deckModelDef |o--o{ deckModelDef : parent of
@@ -1722,8 +1918,12 @@ deckModelDef ||--o{ profile
 profile ||--o{ deckUsage
 profile ||--o{ speed
 profile ||--o{ price
-lease ||--o{ leaseWorker
-worker ||--o{ leaseWorker
+profile ||--o{ instance
+instance |o--o{ lease
+instance ||--|{ instanceWorker
+worker ||--o{ instanceWorker
+worker ||--|{ workerEngine
+lease |o--o{ lease : ending for
 profile ||--o{ lease
 lease ||--o{ deckUsage
 deckModelDef ||--o{ leaseCap
