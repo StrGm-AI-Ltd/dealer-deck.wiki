@@ -301,6 +301,7 @@ package "DECK" {
     * worker_id : uuid <<PK, FK>>
     --
     * memory_bytes : bigint <<DECK's split>>
+    * share : numeric <<its part of the model's layers; a model's shares add up to 1>>
   }
 
   entity "lease" as lease {
