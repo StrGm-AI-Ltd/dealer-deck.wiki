@@ -1,8 +1,8 @@
 # DEALER + DECK domain model
 
-The domain model of DEALER + DECK: its language, its entities and the rules that must always hold. It comes from the operator's vision of the domain, reviewed question by question since 2026-11-30 (rounds 40 to 56 of the [Design](Design), decisions D173 to D365), never from the code. The APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept changes this page first, then the API, then the schema, then the code.
+The domain model of DEALER + DECK: its language, its entities and the rules that must always hold. It comes from the operator's vision of the domain, reviewed question by question since 2026-11-30 (rounds 40 to 57 of the [Design](Design), decisions D173 to D377), never from the code. The APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept changes this page first, then the API, then the schema, then the code.
 
-**Status (2026-12-08):** agreed in full, and checked against the [user stories](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/151). The existing code doesn't match it yet; it'll be refactored, one step per commit.
+**Status (2026-12-09):** agreed in full, and checked against the [user stories](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/151). The existing code doesn't match it yet; it'll be refactored, one step per commit.
 
 **How to read it:** each chapter covers one topic: its terms, its tables, then how it works. Every rule is written once, so a chapter that needs another's links to it. Numbers such as D344 are decisions in the Design, and #150 is an issue. Parts of the model are built in later releases; the user stories say which.
 
@@ -101,7 +101,7 @@ classDiagram
 - **Ids:** an entity's id is a UUID v7, made by the database, except a lease's, which DEALER makes. A few tables have none, such as a personal limit, which its group and client identify. Everything refers to ids, so names can change.
 - **Names** are unique, ignoring case, among entities of a kind that aren't deleted, so a deleted one's can be used again. An agent's is unique among its owner's agents, while users and agents without an owner share one set of names. A policy a user wrote is unique among their own, and a profile on its server.
 - **Versions:** whatever can be changed has one, and a change based on an old version is refused. What changes as the system runs, such as last-used times, memberships from an identity provider, lease list versions and failures, doesn't raise it.
-- **Change records:** every change is recorded in its own transaction: who made it, what changed and when, with people by id only and never a secret. No API changes a record. Something without an id is named by its group's or its server's. Admins and auditors can list the records by date; searching them comes in v3 (#142).
+- **Change records:** every change is recorded in its own transaction: who made it, what changed and when, with people by id only and never a secret. It's written to the log as well, and no API changes it. Something without an id is named by its group's or its server's. Admins and auditors can list the records by date; searching them comes in v3 (#142).
 - **Money** is an amount with its currency. DEALER's budgets and displays use one company currency, and costs in others are converted at the European Central Bank's most recent rate, which DEALER fetches daily. A currency without a rate can't be spent.
 - **Time:** days, weeks (from Monday), months and years follow the company's time zone; DECK's limits use UTC.
 - **Secrets:** no database holds one. A login keeps a hash, or a provider's name and a subject; DECK keeps references to its secret store; keys set when deploying are files the platform supplies.
@@ -130,11 +130,11 @@ stateDiagram-v2
 |---|---|---|
 | A group | it has members or child groups, or is the default group | its mappings and caps |
 | An access policy | it's linked to anyone | |
-| A budget | it has admins' caps below it | users' caps below it |
+| A budget | it has admins' caps below it | users' caps below it, whose owners are told |
 | A model definition | it has children, or a grant or a budget's model rule names it | |
-| A DECK server | a grant or a model rule names it, or it has leases | |
+| A DECK server | a grant or a model rule names it, or it has leases | its place in policies' outside servers |
 | A profile, provider account or worker | it has a lease | |
-| A client | it's the last admin (chapter 2) | its logins, sessions, caps, personal limits, links to policies and groups, the policies and caps it wrote, and the agents it owns, at every level |
+| A client | it's the last admin (chapter 2) | its logins, sessions, caps, personal limits, links to policies and groups, its places as a head or a contact, the policies and caps it wrote, and the agents it owns, at every level |
 
 ## 2. People and groups
 
@@ -172,8 +172,8 @@ A client changes together with its logins, memberships, exclusions and links to 
 
 | Who | May |
 |---|---|
-| **A user** | Create and revoke their own keys. Manage the agents they own, and create agents if a policy allows it. Restrict their agents and subagents with policies and caps of their own. See their own usage, what's left of their budgets, and what they and their agents may use, and why. |
-| **A head** | For their groups: see what's left of the caps and of members' daily limits, who's in them, what each member may use and why, and what each spends a day, by agent and model. They see totals, never single requests, and only what those groups paid for. Give a member a personal limit, change it or remove it, though never their own, up to a maximum an admin sets for each group; with none set, they can't. |
+| **A user** | Create and revoke their own keys. Manage the agents they own, pausing and restarting them, and create agents if a policy allows it. Restrict their agents and subagents with policies and caps of their own. See their own usage, what's left of their budgets, and what they and their agents may use, and why. |
+| **A head** | For their groups: see what's left of the caps and of members' daily limits, who's in them, what each member may use and why, and what each spends a day, by agent and model. They see totals, never single requests, and only what those groups paid for. Give a member a personal limit, change it or remove it, though never their own, as long as it leaves the member no more than a maximum an admin sets for each group; with none set, they can't. |
 | **An auditor** | Read everything in DEALER and on DECK servers except secrets, and change nothing that isn't their own. |
 | **An admin** | Everything in DEALER. On each DECK server itself, provider accounts, limits and prices (#143), so a provider's secret never passes through DEALER. |
 
@@ -191,7 +191,7 @@ A client changes together with its logins, memberships, exclusions and links to 
 4. The user joins the groups that the token's groups map to.
 
 - An email belongs to one user who isn't deleted, ignoring case. An admin can change it.
-- A revoked OAuth2 login's provider and subject are kept for good, so a user is never created from them again: only an admin can let that person back in.
+- A revoked OAuth2 login's provider and subject are kept for good, so a user is never created from them again: only an admin can let that person back in. Once the person's data is erased, only a keyed hash of them is left.
 - An identity provider has a name, an issuer of its own, an audience every token must carry (Cognito's do only with resource binding), the claim its groups are in, and a switch for creating users, off by default. DEALER won't start if its tables name one that's neither configured nor marked as retired.
 
 ### Logins
@@ -210,13 +210,13 @@ stateDiagram-v2
 
 ### Agents and their owners
 
-- An agent has at most one owner, with no cycles, and any client can own agents.
+- An agent has at most one owner, with no cycles, checked under a lock, and any client can own agents.
 - An agent has its owner's access and spends from its owner's budgets. Its own groups and policies only narrow them. A company agent has its own.
 - An admin can move an agent to another owner, or to none. That revokes its logins and removes its old owner's policies from it, so they can't go on using it. It's refused if the new owner has an agent of the same name.
 
 ### Groups
 
-- A group has at most one parent, and no cycles.
+- A group has at most one parent, with no cycles, checked under a lock.
 - A client is in a group if an admin put it there or an identity provider's token did; either is enough. A token changes only its own provider's memberships, and one older than the newest seen changes none. Removing a provider's last mapping to a group, or retiring the provider, ends the memberships it gave.
 - An admin can't remove a provider's membership, but can exclude the client. That applies at once, until an admin lifts it.
 - Exactly one group is the default group. A user or a company agent in no other group counts as being in it, however it lost its last one. This is worked out, not stored. In a new deployment its daily limit is zero, so nobody spends anything by accident.
@@ -226,10 +226,11 @@ stateDiagram-v2
 | | Why | Until |
 |---|---|---|
 | **Disabled** | An admin disabled the client | An admin enables it |
-| **Blocked** | Its owner is disabled or blocked, or any of its groups or a group above them is disabled, even if it's also in an active one | That owner or group is enabled |
+| **Paused** | An agent's owner paused it | Its owner restarts it |
+| **Blocked** | Its owner is disabled, paused or blocked, or any of its groups or a group above them is disabled, even if it's also in an active one | That owner or group is enabled |
 | **Inactive** | A user hasn't signed in for 14 days by default, worked out from their OAuth2 logins; their agents too | They sign in |
 
-Only "disabled" is stored; the other two are worked out. Disabling or blocking a client ends its sessions at once: their answers stop and their leases are released. Becoming inactive doesn't: running answers finish, and new requests are refused with a message saying where to sign in.
+Being disabled or paused is stored; the other two are worked out. An owner can't restart an agent that an admin disabled. All but becoming inactive end a client's sessions at once: their answers stop and their leases are released. When someone becomes inactive, running answers finish, and new requests are refused with a message saying where to sign in.
 
 ## 3. Access
 
@@ -265,7 +266,7 @@ A policy changes together with its grants and outside servers.
 - Priority sits on the policy, so two models with different priorities need two policies.
 - A policy that has ended, hasn't started or is disabled grants nothing. Whoever loses access has their sessions ended at once.
 - Whether a policy is company-wide, and whether it's for subagents, is set when it's created and never changes, so one that restricts can't become one that grants.
-- Policies are managed by the admins, or by the user who wrote them. A user can attach theirs only to their own agents, or to themselves for their subagents. Only admins can make one company-wide, name outside servers, or switch on `lease_eviction_disabled` ([chapter 7](#7-leases-and-the-queue)).
+- Policies are managed by the admins, or by the user who wrote them. A user can attach theirs only to their own agents, or to themselves for their subagents. Only admins can make one company-wide, or switch on `lease_eviction_disabled` ([chapter 7](#7-leases-and-the-queue)).
 
 ### What a client may use
 
@@ -284,11 +285,14 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 
 | Check | Allows it when | By default |
 |---|---|---|
-| **The policy** | The policy that allows the request names that outside server, as does every policy that restricts its agent or subagent | No policy names any, so a new provider gets nobody's work, even for a model people already use |
+| **The policy** | The policy that allows the request names that outside server. So do one of its agent's own policies that allows it, if the agent has any, and every subagent policy that covers it | No policy names any, so a new provider gets nobody's work, even for a model people already use |
 | **The lock** | Neither the client, its owners, nor any of their groups or the groups above them is locked | Nobody is locked |
-| **The login** | It was created for outside use | Inside-only |
+| **The login** | It was created for outside use, and the conversation has never used one that wasn't | Inside-only |
 
 - So confidential work waits when nothing inside is free.
+- Once a conversation has used an inside-only login, all of it stays inside for good, its subagents and side sessions included, since each request carries the whole conversation.
+- After DEALER's database is restored from a backup, everything stays inside until an admin has checked the settings ([chapter 8](#8-running-dealer)).
+- All the admins are alerted when a policy is opened to an outside server.
 - No policy undoes a lock, and locking someone stops their answers from outside within seconds.
 - A usage record says which server answered, so users see whether their work went outside, and auditors can list everything that did.
 - In v2, as a safety net, DEALER checks what goes outside for passwords, customer data and words the company chooses, and keeps such a request inside. And before a policy is saved, it shows who could then send work outside.
@@ -313,7 +317,7 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 | **Size** | How many parameters a model has, in billions, all of them for a mixture of experts. |
 | **Capability** | Something a model can do: CODING, VISION, REASONING or TOOL_CALLING to start with. |
 | **Uncensored** | Said of a model whose safety training has been removed. |
-| **Standard answer** | A prompt and an answer of fixed lengths, set in configuration, to compare what models cost. |
+| **Standard answer** | A prompt and an answer of fixed lengths, set in DEALER's configuration, to compare what models cost. |
 | **ACE score** | How well a profile does in [ACE](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation), the coding benchmark. Entered by hand at first. |
 | **Extra name** | Another name for a definition, such as one that a coding tool always asks for. |
 
@@ -321,7 +325,7 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 
 | Table | What it holds | Decisions |
 |---|---|---|
-| `model_definition` | The catalogue | D196, D197, D199, D339, D340, D349, D362 |
+| `model_definition` | The catalogue | D196, D197, D199, D339, D340, D349, D362, D374 |
 | `model_definition_extra_name` | Extra names, unique among all the catalogue's names | D348 |
 
 ### The catalogue
@@ -341,9 +345,9 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 | The model | an architecture, MTP or not, a quantisation format, all of some capabilities, a range of sizes, at least so many bits per weight, uncensored |
 | The profile | at least a context window, at least an ACE score, at most a cost for a standard answer |
 
-- What a model or a profile doesn't record never matches, so an admin can enter an estimated size. DECK works out what a standard answer costs, so a price that rises can take a model out of a virtual model.
-- An uncensored model serves only a request that names it, or a virtual model that asks for uncensored ones, so none answers an ordinary request because it's the cheapest.
-- A new model or variant is on trial: it serves only requests that name it, until an admin ends the trial. An admin can start it again.
+- What a model or a profile doesn't record never matches, so an admin can enter an estimated size. DEALER works out what a standard answer costs from the profile's prices, so one that rises can take a model out of a virtual model.
+- An uncensored model serves only a request that names a definition which is uncensored itself, or a virtual model that asks for uncensored ones. So none answers an ordinary request because it's the cheapest.
+- A new model or variant is on trial until an admin ends it, and an admin can start a trial again. What's below a definition on trial is on trial too. It serves only a request that names a definition which is on trial itself, never a virtual model.
 
 ## 5. Budgets and usage
 
@@ -371,8 +375,8 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 | `budget_policy_model_rule` | Which models a company budget covers | D181, D198, D362 |
 | `budget_counter` | What a limit has used in one period or time slot | D226, D335, D360 |
 | `personal_limit`, `member_counter` | A member's own daily limit, and what each has used in a day | D291, D307, D335, D360 |
-| `budget_hold` | What each running request holds on each limit | D264, D265, D360 |
-| `usage_record`, `usage_charge` | Usage, and the budgets it was charged to | D184, D198, D227, D269, D305, D309, D319, D337, D350, D357 |
+| `budget_hold` | What each attempt holds on each limit | D264, D265, D360, D377 |
+| `usage_record`, `usage_charge` | Usage, and the budgets it was charged to | D184, D198, D227, D269, D305, D309, D319, D337, D350, D357, D377 |
 | `exchange_rate` | Each currency's rate for a day | D184, D254, D267, D331 |
 
 A budget changes together with its limits and model rules, and a usage record with its charges.
@@ -398,7 +402,7 @@ A request needs room in every limit that applies to it, so the smallest binds. L
 - A group without a cap may spend the whole company budget, within its members' daily limits. The website shows which groups have none.
 
 **Daily limits**
-- Every group has a default, set when it's created, of zero or more. It applies to each member who pays through the group, a user or a company agent, from the moment they join. Only the groups a member is directly in count.
+- Every group has a default, set when it's created, of zero or more. Zero means nothing at all, not even what's free. It applies to each member who pays through the group, a user or a company agent, from the moment they join. Only the groups a member is directly in count.
 - A personal limit, higher or lower, replaces it for one member. Nothing else does: a cap is a further limit.
 - A member's daily limits in several groups add up, since each is that group's own money. A group that shouldn't pay for its members gets zero.
 
@@ -424,10 +428,10 @@ A request needs room in every limit that applies to it, so the smallest binds. L
 ### Paying for a request
 
 1. A branch can pay for a model if every limit that applies has room: those of every company budget that covers the model, of the caps under them on the branch, of the client's own caps, and the member's daily limit in the group. A subagent's request also needs room in every subagent cap that covers it. Room is the amount minus what's used and held.
-2. When a request arrives, DEALER refuses it if no branch can pay for any model that could serve it; one that's running finishes. It says which budget ran out and when it renews, that no budget covers the model, or that the request could never fit. A client over its own rate limit gets `429` with `Retry-After`. While some budget can pay for a model that fits, that model serves; saying so in the answer comes in v3 (#146).
+2. When a request arrives, DEALER refuses it if no branch could pay for any model that could serve it. It says which budget is spent and when it renews, that no budget covers the model, or that the request could never fit. A client over its own rate limit gets `429` with `Retry-After`. If the money is only held for other requests, it waits. A request that's running finishes. While some budget can pay for a model that fits, that model serves; saying so in the answer comes in v3 (#146).
 3. Once DEALER has chosen the model, the branch with the most room pays: the one whose tightest limit, rate limits aside, has the largest share left. A limit of zero has none.
-4. DEALER holds an estimate on every limit that applies, in the transaction that gives the request its lease: the prompt plus a usual answer length from configuration, or `max_tokens` if that's smaller. An unusually long answer can go slightly over. In the last tenth of a money limit, it holds the longest answer the request allows.
-5. Each further attempt is checked and held again. When the request ends, its real cost replaces the hold.
+4. DEALER holds an estimate on every limit that applies, in the transaction that gives the request its lease, or as it starts on the one its session has: the prompt plus a usual answer length from configuration, or `max_tokens` if that's smaller. An unusually long answer can go slightly over. In the last tenth of a money limit, it holds the longest answer the request allows.
+5. Each further attempt is checked and held again. A failed one's hold on the client's own limits is released; on company budgets it stays until its cost is known. When the request ends, its real cost replaces the hold.
 
 Holds are stored one row per limit, so after a crash exactly what was held is released or settled. A limit is locked while its holds are added up, limits in id order, so two requests can't both take the last of it.
 
@@ -446,7 +450,7 @@ Holds are stored one row per limit, so after a crash exactly what was held is re
 
 ### Usage records
 
-- One per attempt. It's created when the attempt is sent, completed once its cost is known, and never changed after that. A request that's refused leaves one too, with no server or model.
+- One per attempt. It's created just before the attempt is sent, completed once its cost is known, and never changed after that. DECK never calls DEALER, so DEALER regularly asks each server for the records it has completed, and adds any it lacks, marked as reconciled. A refused request leaves none: refusals are counted and logged, with the reason.
 - It names the client, the login, the session, the models asked for and served, the server, the client and the group that paid (none if the company did), the cost and its exchange rate, when the request arrived, and whether it overflowed. It stays as charged, even if the client changes groups.
 - Usage that can't be matched to anyone, after a restore, has no client, and the company pays.
 - An admin can correct a wrong charge with a record of its own, with an amount and a reason. It counts in the period of the record it corrects.
@@ -474,7 +478,7 @@ Holds are stored one row per limit, so after a crash exactly what was held is re
 
 | Table | What it holds | Decisions |
 |---|---|---|
-| `session` | Conversations, with their fingerprints | D186 to D190, D274, D299, D318, D323, D326, D329, D357 |
+| `session` | Conversations, with their fingerprints | D186 to D190, D274, D299, D318, D323, D326, D329, D357, D366 |
 
 ### Which session a request belongs to
 
@@ -502,7 +506,7 @@ stateDiagram-v2
 - A session has no priority, budget or login of its own. A subagent's and a side session's usage count against their client's branch, a subagent cap being a further limit on it; a group's counts when that group's branch pays. A subagent's side session follows the subagent policies too.
 - A session ends when the client closes it, when it and every session below it have been idle for the session idle time, when its parent ends, when its client is deleted, disabled or blocked, or when the client may no longer use its model. Ending it stops its requests at once. Its id, sent again, opens a new one.
 - Its fingerprint and other hashes are keyed, so a copy of the database can't be used to check guesses about what was asked. They're saved with it, so it survives a restart, and deleted when it ends. A session whose prompt is longer than a request's never matches it.
-- A conversation goes on with the model and the server of its last usage record, if it can ([chapter 7](#7-leases-and-the-queue)), since its prompt may still be cached there.
+- A conversation goes on with the model and the server of its last attempt that didn't fail, if it can ([chapter 7](#7-leases-and-the-queue)), since its prompt may still be cached there.
 
 ## 7. Leases and the queue
 
@@ -519,18 +523,18 @@ stateDiagram-v2
 | **Minimum lease time** | How long a lease is safe once it's ready, so models aren't loaded back and forth: 10 minutes by default. |
 | **Lease idle time** | How long a lease can have nothing running before DEALER releases it: 15 minutes by default. |
 | **Handover** | A session taking over a lease from another session of the same client. |
-| **Eviction** | Ending the lease of a lower-priority client that's using it. |
-| **Eviction budget** | How often a session's leases can be evicted, set in configuration. |
+| **Eviction** | Ending the lease of a lower-priority client that's running something on it. |
+| **Eviction budget** | How often a session's leases can be evicted: twice an hour by default. |
 
 ### Tables
 
 | Table | What it holds | Decisions |
 |---|---|---|
-| `request` | Requests; the waiting ones are the queue | D214, D229, D230, D264, D294, D312, D315, D330, D337, D356, D364 |
-| `held_lease` | The lease each session has | D231, D275, D317, D326, D334, D358 |
+| `request` | Requests; the waiting ones are the queue | D214, D229, D230, D264, D294, D312, D315, D330, D337, D356, D364, D370 |
+| `held_lease` | The lease each session has | D231, D275, D317, D326, D334, D358, D369 |
 | `lease_eviction` | Evictions, to count the eviction budget | D276, D285, D327, D337 |
 
-A request changes together with its holds and usage records.
+A request changes together with its holds. A held lease is on its own, since it can move between sessions. The dispatcher's transaction deliberately changes several of these at once.
 
 ### A request's life
 
@@ -552,43 +556,44 @@ stateDiagram-v2
 
 ### Which profiles can serve it
 
-A profile is a candidate if:
-- the client may use it ([chapter 3](#3-access)), and a branch can pay for it ([chapter 5](#5-budgets-and-usage));
-- its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools;
-- its context window holds the prompt and the answer;
-- its DECK limits have room, or will before the queue's time limit;
-- it isn't failing repeatedly, unless every other candidate is.
+| A profile **could** serve a request if | and it can serve it **now** if |
+|---|---|
+| the client may use it ([chapter 3](#3-access)) | its server can be reached |
+| a branch could pay for it ([chapter 5](#5-budgets-and-usage)) | that branch has room, after holds |
+| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools | its DECK limits have room |
+| its context window holds the prompt and the answer | it isn't failing repeatedly, unless every other one is |
 
-If requests made with both kinds of login wait in one session, only profiles inside are candidates. With no candidate, DEALER refuses the request. Candidates are worked out again each time.
+Those that can are the candidates, worked out again each time. If no profile ever could, DEALER refuses the request and says why. If none can now, it waits: a short outage, or money that's only held, refuses nobody. While a server can't be reached, DEALER remembers its profiles. A waiting request whose login is revoked, or whose client loses access, is dropped.
 
 ### Which lease it gets
 
 1. The one its session has, if it's on a candidate. A session has at most one; switching models waits for its running requests to end, and gives up the old lease first.
 2. A free one on the model the conversation is already using, on the server it was last on if possible.
-3. A free one on the cheapest candidate, by the estimate DEALER would hold. Between equally cheap ones, on the server and model of whichever of the company's sessions shares the longest prefix with the request, since that prompt may be cached. The cheapest may be weak, so admins keep weak models out of a virtual model.
+3. A free one on the cheapest candidate, by the estimate DEALER would hold. Between equally cheap ones, on the server and model of whichever of the company's sessions shares the longest prefix with the request, since that prompt may be cached; failing that, one that's already loaded. The cheapest may be weak, so admins keep weak models out of a virtual model.
 4. A handover. So a conversation that's been compacted, which may start a new session, can go on with its old lease, and a subagent can use its parent's while the parent waits for it.
 5. One that DECK makes room for, by ending leases that DEALER allows it to.
-6. Otherwise it waits in the queue, until a time limit that also covers a lease waiting for room. Then it gets `503` with `Retry-After`.
+6. Otherwise it waits in the queue. A time limit covers all its waiting, for a lease or for a lease's room, but not time spent loading. After that it gets `503` with `Retry-After`.
 
 ### Whose lease it may take
 
-| The lease belongs to | Nothing running | An answer being written |
-|---|---|---|
-| Another session of the same client, on a candidate | Yes, at once: a handover | As for equal priority |
-| A client of lower priority | Yes | Yes, when the answer ends: an eviction |
-| A client of equal priority | Yes | Yes, when the answer ends, if the request is first in the queue |
-| A client of higher priority | No | No |
+| The lease belongs to | Nothing running | Running, nothing written yet | An answer being written |
+|---|---|---|---|
+| The same conversation, on a candidate | Yes, at once: a handover | As for equal priority | As for equal priority |
+| Another conversation of the same client, on a candidate | Yes, after 30 idle seconds: a handover | As for equal priority | As for equal priority |
+| A client of lower priority | Yes | Yes: an eviction | When the answer ends: an eviction |
+| A client of equal priority | Yes | When the answer ends, if the request is first in the queue | When the answer ends, if the request is first in the queue |
+| A client of higher priority | No | No | No |
 
 - Apart from a handover, only once the minimum lease time has passed. Two kinds of lease need only 30 idle seconds: any lease of the same conversation, and one that has served only one request.
 - An eviction also needs room in the eviction budget, which a handover passes on; one that doesn't happen after all doesn't count. Its request goes back to the queue with its context.
 - Priority 90 and above skips the minimum time and the eviction budget.
 - A lease whose model is covered by a policy with `lease_eviction_disabled` is never taken for another client.
-- Being first in the queue is what lets a model that needs several workers collect them.
-- DEALER names the leases DECK may end in order: those with nothing running, then the lowest priority first; among equals, those on the same model, which needn't be loaded. DECK ends as few as it needs. A lease that's already ending isn't named again. In v1, an answer being written always finishes first.
+- When the request first in the queue needs several workers, DEALER also names leases still in their minimum time, with the time each may end from. DECK grants the lease at once, and keeps each worker for it as it frees, so nobody behind can take it. A worker may sit idle for up to the minimum lease time.
+- DEALER names the leases DECK may end in order: those with nothing running, then the lowest priority first; among equals, those on the same model, which needn't be loaded. DECK ends as few as it needs. A lease that's already ending isn't named again, and nothing new starts on it. In v1, an answer being written always finishes first.
 
 ### Whose turn it is
 
-- The highest priority among a request's candidates goes first. It rises by 1 for every minute waited, up to 20.
+- A free lease goes to the waiting request with the highest priority for that model. It rises by 1 for every minute waited, up to 20.
 - At the same priority, the client with the fewest leases goes first, then the one that has waited longest. An agent's and a subagent's leases count as their owner's.
 - When a client gets a new lease, its other requests' wait starts again from zero. So at the same priority, nobody waits behind more than one of a colleague's requests.
 - A request whose lease is evicted or fails, or that DECK refuses, keeps its place.
@@ -596,16 +601,17 @@ If requests made with both kinds of login wait in one session, only profiles ins
 
 ### The dispatcher
 
-- One copy of DEALER at a time hands out leases, holding a lock in the database. If it stops, another takes over within seconds. Every copy still takes requests and streams answers.
-- Every few hundred milliseconds it goes through the queue in order, so a free lease goes to the first session that can use it. Nothing it does for one session holds up the next.
+- One copy of DEALER at a time hands out leases. It takes a lock in the database for each transaction, so if it stops or freezes, another takes over within seconds, and it can't write anything late. Every copy still takes requests and streams answers.
+- Every few hundred milliseconds it goes through the queue in order. Nothing it does for one session holds up the next.
 - It records the held lease, under an id it makes, with the request's holds and the server's new lease list version, in one transaction. Then it asks DECK. If DECK refuses, the record and the holds go.
 - A lease DECK hasn't granted yet is waited for, never used. A dispatcher that takes over asks again with the same id, or releases the lease if nothing waits for it any more.
-- It releases a lease that's been idle for the lease idle time or has reached its maximum lifetime, and sends the heartbeats ([chapter 9](#9-servers-workers-and-leases)).
+- It releases a lease that's been idle for the lease idle time or has reached its maximum lifetime, and sends each DECK server the list of its leases ([chapter 9](#9-servers-workers-and-leases)).
 - Starting a request locks its session's held lease, so it can't be taken at that moment.
 
 ### When something fails
 
 - A load, an engine or a worker that fails ends its leases, and DEALER places their requests again, with another candidate if there is one. After two failed attempts, the client gets an error.
+- A request is placed again only before its answer's first token, since what's been sent can't be taken back. After that, the client gets an error in the stream, saying whether and when to retry.
 - If both crashed an engine or a worker, the same prompt is refused for 2 minutes by default, with `503` and `Retry-After`. A provider's error never counts against a prompt.
 - A `429`, or an error that's the request's own fault, isn't a failure.
 - A lease that DECK no longer has costs the client no failed request: it's placed again, once.
@@ -617,7 +623,8 @@ If requests made with both kinds of login wait in one session, only profiles ins
 | Table | What it holds | Decisions |
 |---|---|---|
 | `deck_server` | DEALER's record of each DECK server: its name, type, address, the name of its key's file, and its lease list's version | D206, D280, D345 |
-| `dealer_settings` | One row: the currency DEALER was first started with, the catalogue's version, and the alerts that are switched off | D267, D280, D347, D362 |
+| `dealer_settings` | One row: the currency DEALER was first started with, the catalogue's version, the alerts that are switched off, and whether a restore still has to be confirmed | D267, D280, D347, D362, D368 |
+| `sent_alert` | Alerts that have been sent, so each is sent once | D376 |
 | `audit_entry` | Change records | D278, D289, D338, D342 |
 
 ### The website
@@ -628,11 +635,13 @@ Admins do DEALER's admin work there. Users create keys, copy the settings for th
 
 | About | Who's told |
 |---|---|
-| A worker, a DECK server, a provider or a backup that fails | The admins, and an address set in configuration |
+| A worker, a provider account or a DECK server that fails | The admins, and an address set in configuration |
+| A policy that's opened to an outside server | The admins |
+| A budget or limit that's nearly spent | The admins, or a group's heads ([chapter 5](#5-budgets-and-usage)) |
 | An agent that a limit stops | Its owner, or a company agent's contact |
 | A daily limit that's 80% spent, or keys that will soon stop because their user hasn't signed in | That person, by email |
 
-Admins can turn each kind off. A refusal says whom to ask, which is configuration.
+Each is sent once, until what it's about recovers, renews or is raised. Admins can turn each kind off. The platform's own monitoring says when a backup fails. A refusal says whom to ask, which is configuration.
 
 ### Copies of DEALER
 
@@ -644,7 +653,23 @@ Admins can turn each kind off. A refusal says whom to ask, which is configuratio
 ### Outages
 
 - While the database is down, answers being written go on for up to 5 minutes by default, and new requests are refused. Nobody's access can change meanwhile. Once it's back, a copy cleans up others' expired requests only after a full expiry period, so none is taken for crashed.
-- DEALER's and DECK's databases are backed up continuously, so a restore loses minutes at most. The recovery steps include checking for keys revoked and people disabled in that gap.
+- DEALER's and DECK's databases are backed up continuously, so a restore loses minutes at most. When DEALER finds that a DECK server has seen newer versions than its own, or an operator says so, it knows it has been restored, and keeps everything inside until an admin confirms. They check for what changed in the gap: keys revoked, people disabled or locked, roles, exclusions, policies and models. The log has the change records.
+
+### Defaults
+
+All of these are configuration:
+
+| What | Default |
+|---|---|
+| Minimum lease time, and lease idle time | 10 and 15 minutes |
+| Maximum lifetime of a lease | 4 hours |
+| Queue's time limit | 30 minutes |
+| Eviction budget | 2 an hour |
+| Heartbeats, and how long DECK waits without one | every 30 seconds, 15 minutes |
+| How long a prompt that crashed workers is refused | 2 minutes |
+| How long answers go on without the database | 5 minutes |
+| When a user becomes inactive | 14 days |
+| How long usage and change records are kept | 24 months |
 
 ## 9. Servers, workers and leases
 
@@ -673,12 +698,12 @@ Admins can turn each kind off. A refusal says whom to ask, which is configuratio
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D249, D270, D298, D313, D320 |
 | `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
 | `lease_cap` | Lease caps, one per definition | D202 |
-| `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334 |
+| `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
 
 ### DECK servers
 
 - Each runs next to the machines it controls. The boards' runs on their own network, manages their power, and is reached from AWS through a reverse proxy, over an encrypted connection that the boards' network opens. Only DECK can be reached that way, never a worker. The others run in AWS.
-- DEALER treats both types alike, except that EXTERNAL ones are outside ([chapter 3](#3-access)). When it connects, it checks the server's type against its own record. Every call names DEALER's id for the server, which the server checks.
+- DEALER treats both types alike, except that EXTERNAL ones are outside ([chapter 3](#3-access)). When it connects, it checks the server's type against its own record. Every call names DEALER's id for the server, which the server checks. A server's type and provider never change, so a policy can't come to allow another provider: that's a new server.
 - Disabling a server drains it: requests in flight finish, and nothing new goes there. An unreachable one gets no new requests; its sessions are placed again on their next request.
 
 ### Profiles
@@ -694,8 +719,8 @@ Admins can turn each kind off. A refusal says whom to ask, which is configuratio
 ### Workers and model instances
 
 - A worker runs as many instances as its memory allows, of different models or the same one. In v1 each serves one lease at a time.
-- An instance goes on running, or starting, after its lease ends, and the next lease on its model uses it.
-- DECK records every instance before it starts it, with its workers, memory, address and last use, so it finds them again after a restart. When it starts, and regularly after that, it checks what each worker's program says is running, and stops any instance it doesn't know.
+- An instance goes on running, or starting, after its lease ends, and the next lease on its model uses it. DECK stops it when its room is needed, or when one of its workers is disabled. Its workers and their memory never change.
+- DECK records every instance before it starts it, with its workers, memory, address and last use, so it finds them again after a restart. When it starts, and regularly after that, it checks what each worker's program says is running, and stops any instance it doesn't know. The record is kept as long as a lease names it, so how busy each worker was can be worked out later.
 - A worker can switch off after a time with no lease on it, which is configurable. A sleeping profile's wake time covers booting and loading (#45).
 
 ```mermaid
@@ -706,14 +731,15 @@ stateDiagram-v2
   RUNNING --> STOPPING : its room is needed
   STARTING --> STOPPING : its lease has ended, its room is needed
   PLANNED --> [*] : its lease ends
-  STARTING --> [*] : fails
-  RUNNING --> [*] : fails
-  STOPPING --> [*] : stopped
+  STARTING --> STOPPED : fails
+  RUNNING --> STOPPED : fails
+  STOPPING --> STOPPED
+  STOPPED --> [*] : no lease names it any more
 ```
 
 ### Choosing workers for a lease
 
-1. If an instance of the model is running or starting, with no lease, DECK uses it.
+1. If an instance of the model is running or starting, with no lease, DECK uses it: the one this session used last, whose cache may still hold its prompt, or else the one unused longest.
 2. Otherwise it starts another, on active workers that run the profile's engine, aren't being avoided after failures and have free memory. Only instances with a lease take up memory.
 3. It picks as few workers as possible; then ones already switched on; then those with the fewest models in use. A model too big for one is split across several, with slightly more memory in total, and runs slower.
 4. To make room, it stops instances without a lease, the one unused longest first.
@@ -737,7 +763,7 @@ stateDiagram-v2
   [*] --> LIVE : acquired
   LIVE --> RELEASED : DEALER releases it
   LIVE --> EVICTED : ended to make room, or disabled
-  LIVE --> ABANDONED : heartbeats stop
+  LIVE --> ABANDONED : no heartbeat for too long
   LIVE --> FAILED : its load, engine or worker fails
 ```
 
@@ -753,9 +779,10 @@ DECK stores every state but ACTIVE and IDLE, which it works out.
 ### Keeping DEALER and DECK in step
 
 - Each heartbeat lists every lease DEALER has on the server, with its session, and a version that rises with every change. Each acquire, handover and release carries the version it produced. DECK ignores a list older than the newest version it has seen. Otherwise it releases any live lease that's missing from it, and corrects a session that differs.
-- DECK never calls DEALER. Its answer gives the versions of the list and the catalogue it holds, and the state of every lease listed; DEALER asks more often about one that a session is waiting for. If DECK's version is ahead, because DEALER was restored from a backup, DEALER moves past it.
+- DECK never calls DEALER. Its answer gives the versions of the list and the catalogue it holds, the state of every lease listed, and the workers and provider accounts it's avoiding; DEALER asks more often about one that a session is waiting for. If DECK's version is ahead, because DEALER was restored from a backup, DEALER moves past it.
 - Nothing pending is stored: releases and evictions are retried in memory, and the heartbeat repairs the rest.
-- When heartbeats stop, DECK ends DEALER's leases there as ABANDONED, so a crashed DEALER can't hold hardware. While DEALER's database is down, its heartbeats carry no list, and DECK keeps its leases.
+- Every copy of DEALER sends heartbeats; only the dispatcher's carry the list. While DEALER's database is down, none do, and DECK keeps its leases.
+- If no heartbeat arrives for 15 minutes by default, DECK ends DEALER's leases as ABANDONED, so a crashed DEALER can't hold hardware, but never one that's running a request. Nobody else could use them sooner, so a short break costs nothing.
 
 ### Failures
 
@@ -769,7 +796,7 @@ After several failures in a row, DECK avoids a worker or a provider account for 
 |---|---|
 | **Provider account** | The company's account with an EXTERNAL server's provider. |
 | **DECK limit** | A limit on a server, a provider account or a worker: the company's budget with a provider, a provider's rate limit, or a cap on how hard a shared machine works. |
-| **Price** | What a model costs: per million tokens on an EXTERNAL server, or from its workers' power and the price of electricity on a LOCAL one. |
+| **Price** | What a profile costs: per million input, cached and output tokens, and per idle hour. On a LOCAL server, an admin enters them in v1.0; later, DECK works them out from its workers' power and speed and the price of electricity. |
 | **Idle lease cost** | What a lease costs while nothing is running: nothing with a pay-per-token provider, the hourly price of reserved capacity, or the idle power of the workers it keeps on. |
 
 ### Tables
@@ -778,7 +805,7 @@ After several failures in a row, DECK avoids a worker or a provider account for 
 |---|---|---|
 | `provider_account` | Accounts, with a reference to each one's secret | D178, D207, D247, D296, D313, D324 |
 | `deck_limit`, `deck_limit_counter` | Limits, and what they've used and hold | D183, D205, D226, D247, D268, D300, D360 |
-| `profile_price`, `electricity_price` | Prices, each from a date on | D248, D281, D331 |
+| `profile_price`, `electricity_price` | Prices, each from a date on | D248, D281, D331, D373 |
 | `usage_record` | What each attempt and idle lease used and cost | D184, D227, D249, D269, D337, D362 |
 | `audit_entry` | Change records | D278, D297, D332 |
 
@@ -797,7 +824,8 @@ After several failures in a row, DECK avoids a worker or a provider account for 
 
 - DECK works out each request's cost and model time, and what an idle lease costs. On a LOCAL server, a worker's idle power is shared by every lease on it, and the extra power of inference by those running requests or loading a model.
 - Every price has a start date, never in the past, and a request uses those in force when it starts.
-- No price, no use: an EXTERNAL profile isn't offered until it has a price in force, nor a LOCAL server's until its electricity has one, which can be 0.
+- No price, no use: a profile isn't offered until it has a price in force, or its electricity does. A LOCAL one's can be 0.
+- DEALER sees every profile's prices, so it can estimate what a request would cost.
 - Each server has one currency, which never changes, so DECK converts nothing.
 
 ## 11. Tables and enums
@@ -828,9 +856,10 @@ Every table with its columns and keys, in PlantUML's crow's-foot notation ([sour
 | `ServerType` | LOCAL, EXTERNAL |
 | `Readiness` | LOADED, UNLOADED, ASLEEP |
 | `LeaseState` | WAITING_FOR_ROOM, LOADING, READY, ACTIVE, IDLE, RELEASED, EVICTED, ABANDONED, FAILED |
-| `ModelInstanceState` | PLANNED, STARTING, RUNNING, STOPPING |
+| `ModelInstanceState` | PLANNED, STARTING, RUNNING, STOPPING, STOPPED |
 | `SpeedCondition` | QUIET, BUSY |
 | `AuditAction` | CREATED, CHANGED, DISABLED, ENABLED, DELETED, PURGED |
-| `AlertKind` | WORKER_FAILED, SERVER_FAILED, PROVIDER_FAILED, BACKUP_FAILED, AGENT_STOPPED, LIMIT_NEARLY_SPENT, SIGN_IN_NEEDED |
+| `AlertKind` | WORKER_FAILED, SERVER_FAILED, PROVIDER_FAILED, OPENED_OUTSIDE, BUDGET_NEARLY_SPENT, AGENT_STOPPED, DAILY_LIMIT_NEARLY_SPENT, SIGN_IN_NEEDED |
+| `RefusalReason` | NOT_ALLOWED, NO_SUCH_MODEL, TOO_LARGE, NO_BUDGET, BUDGET_SPENT, RATE_LIMITED, WAITED_TOO_LONG, CRASHED_BEFORE, SIGN_IN_NEEDED |
 
 In the code, each id, name and bounded value has a type of its own. Their bounds are on this page where they matter, and otherwise set with the API definitions.

@@ -1,5 +1,5 @@
 @startuml dealer-deck-domain-model
-' DEALER + DECK domain model (2026-12-08, round 56): entities, keys and relationships.
+' DEALER + DECK domain model (2026-12-09, round 57): entities, keys and relationships.
 ' One company per deployment (D217): there are no tenants, and no organisation entity.
 ' Every mutable root also has a version, and every table the timestamps it needs (D240, D280), left out here.
 ' Every id is a UUID v7, and DEALER makes a lease's. Names are unique, ignoring case, among entities of their kind in the deployment that aren't deleted.
@@ -31,6 +31,7 @@ package "DEALER" {
     description : text
     * type : USER | AGENT
     * state : ACTIVE | DISABLED | DELETED
+    * paused : boolean <<agents, by their owner>>
     owner_id : uuid <<FK client, agents only; null for a company agent>>
     role : ADMIN | AUDITOR <<users only>>
     email : text <<users, unique among those not deleted; verified at the first sign-in>>
@@ -82,13 +83,14 @@ package "DEALER" {
     client_session_id : text <<at most 200, unique among the client's open sessions>>
     parent_id : uuid <<FK session, same client; a subagent's or a side session's>>
     * is_subagent : boolean <<even if its parent isn't found>>
+    * inside_only : boolean <<once its conversation has used an inside-only login; never cleared>>
     requested_model_id : uuid <<FK model_definition, its last request's>>
     * state : OPEN | ENDED
     end_reason : CLOSED | IDLE | PARENT_ENDED | CLIENT_UNAVAILABLE | ACCESS_ENDED
     fingerprint : bytea <<HMAC, 32 bytes per item; every hash is deleted when it ends>>
     last_hash : bytea <<indexed by client among open sessions>>
     prompt_hash : bytea <<indexed likewise, for retries>>
-    failed_prompt_hash : bytea <<crashed engines or boards twice; refused for a short time>>
+    failed_prompt_hash : bytea <<crashed engines or workers twice; refused for a short time>>
     failed_at : timestamptz
     delegation_hashes : bytea[] <<the tasks in its last answer>>
     * created_at : timestamptz
@@ -120,7 +122,7 @@ package "DEALER" {
     api_key_hash : bytea <<API_KEY, unique>>
     key_prefix : text <<API_KEY, visible>>
     identity_provider : text <<OAUTH2; its name in configuration>>
-    subject : text <<OAUTH2; unique with the provider among active ones>>
+    subject : text <<OAUTH2; unique with the provider among active ones; a hash once erased>>
     token_issued_at : timestamptz <<OAUTH2; older tokens change no groups>>
     * created_at : timestamptz
     last_used_at : timestamptz
@@ -259,7 +261,6 @@ package "DEALER" {
     * lease_id : uuid <<PK, DECK's lease, no FK>>
     --
     * session_id : uuid <<FK; counts its eviction budget, passed on by a handover>>
-    * for_session_id : uuid <<FK session, whose request needs the room>>
     * requested_at : timestamptz
     .. deleted if the lease is kept after all ..
   }
@@ -278,19 +279,20 @@ package "DEALER" {
     similar_session_id : uuid <<FK session; shares the longest prefix, to break ties>>
     paying_client_id : uuid <<FK client; an agent's owner>>
     paying_group_id : uuid <<FK client_group>>
-    member_hold : numeric <<on the member's daily limit in that group>>
+    member_hold : numeric <<its current attempt's, on the member's daily limit in that group>>
     member_hold_day : date
-    * instance : text <<the DEALER instance holding the connection>>
-    * alive_until : timestamptz <<past it, its instance has crashed>>
+    * dealer_copy : text <<the copy of DEALER holding the connection>>
+    * alive_until : timestamptz <<past it, that copy has crashed>>
     * received_at : timestamptz
     * waiting_since : timestamptz <<its place; restarts when its client gets another lease>>
-    * waits_until : timestamptz <<the queue's time limit>>
+    * waits_until : timestamptz <<the queue's time limit; time spent loading is added>>
     started_at : timestamptz
   }
 
   entity "budget_hold" as hold {
     * request_id : uuid <<PK, FK>>
     * budget_policy_limit_id : uuid <<PK, FK>>
+    * attempt : smallint <<PK>>
     * slot_start : timestamptz <<PK; the counter it's held in>>
     --
     * amount : numeric
@@ -358,7 +360,7 @@ package "DEALER" {
     --
     * name : text <<unique>>
     description : text
-    * server_type : LOCAL | EXTERNAL
+    * server_type : LOCAL | EXTERNAL <<fixed>>
     * base_url : text
     * key_ref : text <<the key file's name, never the key>>
     * lease_list_version : bigint
@@ -373,6 +375,16 @@ package "DEALER" {
     * company_currency : char(3) <<as at the first start>>
     * catalogue_version : bigint
     * alerts_off : AlertKind[]
+    * restored : boolean <<everything stays inside until an admin confirms>>
+  }
+
+  entity "sent_alert" as sentAlert {
+    * id : uuid <<PK>>
+    --
+    * kind : AlertKind
+    * subject : text <<what it's about: a limit, a worker, an agent...; unique with kind and since>>
+    * since : timestamptz <<the period, or when it started>>
+    over_at : timestamptz <<recovered, renewed or raised>>
   }
 
   entity "audit_entry" as audit {
@@ -392,19 +404,19 @@ package "DECK" {
   entity "deck_settings" as deckSettings {
     * id : boolean <<PK, always true: one row>>
     --
-    * server_type : LOCAL | EXTERNAL
+    * server_type : LOCAL | EXTERNAL <<fixed>>
     * currency : char(3) <<of its prices, limits and costs; fixed>>
     deck_server_id : uuid <<DEALER's id for this server, once registered>>
     catalogue_version : bigint <<DEALER's version it holds>>
     lease_list_version : bigint <<the newest it has seen>>
-    upstream_provider : text <<EXTERNAL>>
+    upstream_provider : text <<EXTERNAL, fixed>>
     upstream_base_url : text <<EXTERNAL>>
   }
 
   entity "electricity_price" as electricity {
     * valid_from : timestamptz <<PK, LOCAL>>
     --
-    * per_kwh : numeric <<0 or more; without one, no model is offered>>
+    * per_kwh : numeric <<0 or more; from v1.1>>
   }
 
   entity "audit_entry" as deckAudit {
@@ -486,7 +498,7 @@ package "DECK" {
     * model_definition_id : uuid <<FK copy, fixed>>
     * context_window : integer <<fixed>>
     loading_time : interval <<null without a load step>>
-    wake_time : interval <<LOCAL, if its boards switch off>>
+    wake_time : interval <<LOCAL, if its workers switch off>>
     max_concurrency : integer <<external; null for no limit>>
     * upstream_model_name : text <<never leaves DECK>>
     engine : text <<LOCAL; never leaves DECK>>
@@ -516,7 +528,7 @@ package "DECK" {
     * input_per_million : numeric
     * cached_input_per_million : numeric
     * output_per_million : numeric
-    idle_per_hour : numeric <<reserved capacity>>
+    idle_per_hour : numeric <<reserved capacity, or a LOCAL one's>>
   }
 
   entity "worker" as worker {
@@ -545,10 +557,11 @@ package "DECK" {
     * id : uuid <<PK>>
     --
     * model_profile_id : uuid <<FK, fixed>>
-    * state : PLANNED | STARTING | RUNNING | STOPPING
+    * state : PLANNED | STARTING | RUNNING | STOPPING | STOPPED
     address : text <<once started; never leaves DECK>>
     * created_at : timestamptz
     last_used_at : timestamptz <<the one unused longest is stopped first>>
+    stopped_at : timestamptz <<kept while a lease names it>>
   }
 
   entity "model_instance_worker" as instanceWorker {
@@ -572,6 +585,7 @@ package "DECK" {
     provider_account_id : uuid <<FK, external only, fixed for its life>>
     * session_ref : uuid <<DEALER's session id, no FK; a handover changes it>>
     model_instance_id : uuid <<FK, local only, fixed for its life>>
+    may_end_from : timestamptz <<DEALER's word, while its minimum time lasts>>
     ending_for_lease_id : uuid <<FK lease; ends after its current answer, and only that lease may use its memory>>
     * state : WAITING_FOR_ROOM | LOADING | READY | RELEASED | EVICTED | ABANDONED | FAILED <<ACTIVE and IDLE worked out>>
     * created_at : timestamptz
@@ -591,7 +605,7 @@ client ||--o{ groupHead
 grp ||--o{ groupHead
 grp |o--o{ grp : parent of
 grp ||--o{ mapping
-policy ||--|{ grant
+policy ||--o{ grant
 policy ||--o{ outsideServer
 deckServer ||--o{ outsideServer
 deckServer |o--o{ grant
@@ -637,7 +651,6 @@ session ||--o| heldLease
 session |o--o{ heldLease : ending for
 session |o--o{ request : similar to
 session ||--o{ eviction
-session ||--o{ eviction : for
 modelDef ||--o{ request
 grp |o--o{ request : pays
 modelDef |o--o{ session

@@ -27,7 +27,7 @@ DECK's former repo is archived, and its issues moved here.
 - **[Domain model](Domain-Model):** the domain model the APIs, the tables and the code follow, one topic at a time: its
   language, its tables and the rules that must always hold.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D365, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D377, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -117,7 +117,8 @@ v1 is split in two (Design §13.42): v1.0, the first version a company could rea
 has 33.
 
 The model was then simplified without losing a feature (Design §13.43): 48 tables instead of 53, and a page rewritten by
-topic, a little over half as long. Next, the code is refactored to match the model, one step per commit.
+topic, a little over half as long. A sixth review then settled what those rounds had left unsafe or unclear (Design §13.44).
+Next, the code is refactored to match the model, one step per commit.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
