@@ -443,7 +443,7 @@ All of these are configuration:
 ### Workers and model instances
 
 - A worker runs as many instances as its memory allows, of different models or the same one. Each serves one lease at a time, and answers only to a key that DECK reads from a file.
-- Each worker's program reports the worker's GPU memory, free memory, performance and memory bandwidth, the speed of each of its network links, and how fast its drive reads models. DECK uses them to choose workers and to split a model: each part gets a share of the model's layers.
+- Each worker's program reports the worker's GPU memory, free memory, performance and memory bandwidth, the speed of the link it uses for inference, which is its fastest, and how fast its drive reads models. DECK uses them to choose workers and to split a model: each part gets a share of the model's layers.
 - An instance goes on running, or starting, after its lease ends, and the next lease on its model uses it. DECK stops it when its room is needed, or when one of its workers is disabled. Its workers and their memory never change.
 - DECK records every instance before it starts it, with its workers, memory, address and last use, so it finds them again after a restart. When it starts, and regularly after that, it checks what each worker's program says is running, and stops any instance it doesn't know. The record is kept as long as a lease names it.
 
