@@ -652,15 +652,15 @@ A request changes together with its holds. A held lease is on its own, since it 
 
 ```mermaid
 stateDiagram-v2
-  [*] --> WAITING : needs a lease
   [*] --> RUNNING : its session has one
+  [*] --> WAITING : needs a lease
   WAITING --> RUNNING : lease ready
   RUNNING --> WAITING : placed again
   RUNNING --> UNSETTLED : over, its cost not known yet
   WAITING --> UNSETTLED : over, an earlier attempt's cost not known yet
-  WAITING --> [*] : cancelled, refused or too late
   RUNNING --> [*] : ended and charged
   UNSETTLED --> [*] : DECK reports, or a day passes
+  WAITING --> [*] : cancelled, refused or too late
 ```
 
 - DEALER sends a request to DECK and streams the answer. If DEALER crashes, it cleans up when it starts again: a request that never reached DECK is deleted, and one that did stays UNSETTLED until DECK reports what it used, which the company pays for.
@@ -831,11 +831,11 @@ All of these are configuration:
 ```mermaid
 stateDiagram-v2
   [*] --> PLANNED : a lease chooses its workers
+  PLANNED --> [*] : its lease ends
   PLANNED --> STARTING : room free
   STARTING --> RUNNING : loaded
-  RUNNING --> STOPPING : its room is needed
   STARTING --> STOPPING : its lease has ended, its room is needed
-  PLANNED --> [*] : its lease ends
+  RUNNING --> STOPPING : its room is needed
   STARTING --> STOPPED : fails
   RUNNING --> STOPPED : fails
   STOPPING --> STOPPED
