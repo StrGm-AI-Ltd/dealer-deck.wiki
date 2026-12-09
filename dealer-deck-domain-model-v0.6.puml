@@ -42,11 +42,7 @@ package "DEALER" {
     * kind : MODEL | VIRTUAL <<set at the top, inherited>>
     parent_id : uuid <<FK model_definition>>
     weights : text <<top-level models only>>
-    architecture : DENSE | MOE <<models: top level only>>
-    capabilities : Capability[] <<models: top level only>>
-    quantisation_format : text
-    bits_per_weight : numeric
-    mtp : boolean
+    capabilities : Capability[] <<models: top level only; VIRTUAL: those it needs>>
     min_context_window : integer <<VIRTUAL only>>
     * state : ACTIVE | DISABLED
     * created_at : timestamptz
@@ -57,7 +53,7 @@ package "DEALER" {
     --
     * client_id : uuid <<FK>>
     client_session_id : text <<at most 200, unique among the open sessions>>
-    * inside_only : boolean <<once its conversation has used an inside-only login; never cleared>>
+    * inside_only : boolean <<its conversation has used an inside-only login, or its history isn't known; never cleared>>
     requested_model_id : uuid <<FK model_definition, its last request's>>
     * state : OPEN | ENDED
     end_reason : CLOSED | IDLE | ACCESS_ENDED
@@ -138,14 +134,14 @@ package "DEALER" {
     * id : uuid <<PK>>
     --
     request_id : uuid <<unique with attempt, shared with DECK>>
-    attempt : smallint <<null if never placed>>
+    attempt : smallint
     lease_id : uuid <<DECK's lease, no FK>>
     * client_id : uuid <<FK>>
     login_id : uuid <<FK>>
     session_id : uuid <<FK>>
-    deck_server_id : uuid <<FK; null if never placed>>
+    deck_server_id : uuid <<FK>>
     requested_model_id : uuid <<FK model_definition>>
-    served_model_id : uuid <<FK model_definition; null if never placed>>
+    served_model_id : uuid <<FK model_definition>>
     protocol : CHAT_COMPLETIONS
     outcome : COMPLETED | CLIENT_CANCELLED | FAILED
     input_tokens : bigint <<from here on, null until its cost is known>>
@@ -253,6 +249,7 @@ package "DECK" {
     * name : text <<unique on the server>>
     * model_definition_id : uuid <<FK copy, fixed>>
     * context_window : integer <<fixed>>
+    * lacking_capabilities : Capability[] <<its model's, but not this profile's>>
     loading_time : interval <<null without a load step>>
     max_concurrency : integer <<external; null for no limit>>
     * upstream_model_name : text <<never leaves DECK>>
@@ -264,7 +261,7 @@ package "DECK" {
 
   entity "profile_price" as price {
     * model_profile_id : uuid <<PK, FK>>
-    * valid_from : timestamptz <<PK; not in the past; without one in force, not offered>>
+    * valid_from : timestamptz <<PK; without one in force, not offered>>
     --
     * input_per_million : numeric
     * cached_input_per_million : numeric
@@ -276,7 +273,7 @@ package "DECK" {
     --
     * name : text <<unique on the server>>
     * address : text <<of the program that starts and stops its instances; never leaves DECK>>
-    * key_ref : text <<that program's key, the store's name for it>>
+    * key_ref : text <<the file that program's key is read from>>
     * memory_bytes : bigint
     * state : ACTIVE | DISABLED
   }
@@ -285,7 +282,7 @@ package "DECK" {
     * worker_id : uuid <<PK, FK>>
     * engine : text <<PK>>
     --
-    key_ref : text <<the store's name, never the key>>
+    * key_ref : text <<the file its inference servers' key is read from>>
   }
 
   entity "model_instance" as instance {
@@ -334,7 +331,6 @@ account |o--o{ lease
 usage |o..o| deckUsage : request id and attempt, no FK
 deckLimit ||--o{ deckCounter
 client ||--o{ session
-session |o--o{ session : parent of
 session |o--o{ usage
 session ||--o{ request
 login ||--o{ request

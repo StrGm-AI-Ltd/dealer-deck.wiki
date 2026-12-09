@@ -83,7 +83,7 @@ package "DEALER" {
     client_session_id : text <<at most 200, unique among the client's open sessions>>
     parent_id : uuid <<FK session, same client; a subagent's or a side session's>>
     * is_subagent : boolean <<even if its parent isn't found>>
-    * inside_only : boolean <<once its conversation has used an inside-only login; never cleared>>
+    * inside_only : boolean <<its conversation has used an inside-only login, or its history isn't known; never cleared>>
     requested_model_id : uuid <<FK model_definition, its last request's>>
     * state : OPEN | ENDED
     end_reason : CLOSED | IDLE | PARENT_ENDED | CLIENT_UNAVAILABLE | ACCESS_ENDED
@@ -312,7 +312,7 @@ package "DEALER" {
     --
     * kind : REQUEST | IDLE_LEASE | CORRECTION
     request_id : uuid <<REQUEST: unique with attempt, shared with DECK>>
-    attempt : smallint <<REQUEST; null if never placed>>
+    attempt : smallint <<REQUEST>>
     corrects_id : uuid <<CORRECTION: FK usage_record>>
     lease_id : uuid <<DECK's lease, no FK; IDLE_LEASE: unique with started_at>>
     client_id : uuid <<FK; null only if the company pays>>
@@ -320,9 +320,9 @@ package "DEALER" {
     session_id : uuid <<FK; not for a CORRECTION>>
     paying_client_id : uuid <<FK client; an agent's owner; null if the company pays; one per request>>
     paying_group_id : uuid <<FK client_group>>
-    deck_server_id : uuid <<FK; null if never placed>>
+    deck_server_id : uuid <<FK>>
     requested_model_id : uuid <<FK model_definition, REQUEST>>
-    served_model_id : uuid <<FK model_definition; null if never placed>>
+    served_model_id : uuid <<FK model_definition>>
     protocol : CHAT_COMPLETIONS | RESPONSES | MESSAGES <<REQUEST>>
     outcome : COMPLETED | CLIENT_CANCELLED | CUT | EVICTED | FAILED <<REQUEST>>
     input_tokens : bigint <<from here on, null until its cost is known>>
@@ -497,6 +497,7 @@ package "DECK" {
     * name : text <<unique on the server>>
     * model_definition_id : uuid <<FK copy, fixed>>
     * context_window : integer <<fixed>>
+    * lacking_capabilities : Capability[] <<its model's, but not this profile's>>
     loading_time : interval <<null without a load step>>
     wake_time : interval <<LOCAL, if its workers switch off>>
     max_concurrency : integer <<external; null for no limit>>

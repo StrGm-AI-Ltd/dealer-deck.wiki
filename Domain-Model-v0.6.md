@@ -1,12 +1,12 @@
 # DEALER + DECK in v0.6
 
-What DEALER + DECK does in v0.6, its first version built from the domain model, for its author alone, and the part of the model it needs: the user stories it delivers, then the tables and rules behind them, without anything that comes later. It's the [Domain model](Domain-Model) reduced to that release, with 25 of its 49 tables; where the two differ, the Domain model page and the [Design](Design) decide.
+What DEALER + DECK does in v0.6, its first version built from the domain model, for its author alone, and the part of the model it needs: the user stories it delivers, then the tables and rules behind them, without anything that comes later. It's the [Domain model](Domain-Model) reduced to that release, with 25 of its 49 tables; where the two differ, this page decides for v0.6.
 
 **Releases:** **v0.6** · v0.8 (page to come) · [v1.0](Domain-Model-v1.0) · [v1.1](Domain-Model-v1.1) · [v2](Domain-Model-v2) · [v3](Domain-Model-v3) · [everything decided](Domain-Model)
 
-**Status (2026-12-09):** agreed (Design §13.46). Nothing of it is built yet: its 17 steps are tracked in [#169](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/169), milestone [v0.6](https://github.com/StrGm-AI-Ltd/dealer-deck/milestone/6).
+**Status (2026-12-09):** agreed (Design §13.46 and §13.47). Nothing of it is built yet: its 22 steps are tracked in [#169](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/169), milestone [v0.6](https://github.com/StrGm-AI-Ltd/dealer-deck/milestone/6).
 
-**What it's for:** one person runs their coding agents through DEALER, on their own network: on two BC-250 boards, with Qwen4-35B-A3B split across both and a smaller model that fits on one, and on Nebius when the boards are busy and the work isn't confidential. It tests the part of the design that's hardest to get right: sharing a few boards between several conversations and models.
+**What it's for:** one person runs their coding agents through DEALER, on their own network: on two BC-250 boards, with Qwen4-35B-A3B split across both and a smaller model that fits on one, and on Nebius when no board is free and the work isn't confidential. It tests the part of the design that's hardest to get right: sharing a few boards between several conversations and models.
 
 **How to read it:** first the user stories, then the model, one chapter per topic: its terms, its tables, then how it works. Every rule is written once, so a chapter that needs another's links to it. Numbers such as D344 are decisions in the Design.
 
@@ -48,12 +48,12 @@ v0.6 delivers 23 of the [144 user stories](https://github.com/StrGm-AI-Ltd/deale
 | EM4 | create a key for each of my machines, and cancel any of them | losing a laptop doesn't mean replacing every key | Keys are added and revoked by migrations |
 | EM6 | ask for a kind of model, such as `auto-65k` | DEALER finds me a suitable one that's free, at the lowest cost |  |
 | EM7 | ask for one particular model, or one version of it | I know exactly what answers me |  |
-| EM8 | have my conversation stay on the same model while it can | its answers stay consistent, and quick because my prompt is cached |  |
-| EM9 | wait in a queue when everything's busy | I don't have to keep trying again |  |
+| EM8 | have my conversation stay on the same model while it can | its answers stay consistent, and quick because my prompt is cached | For tools that send a session id |
+| EM9 | wait in a queue when everything's busy | I don't have to keep trying again | First come, first served |
 | EM11 | have an answer finish once it has started | I don't lose it halfway because someone else's work is more urgent |  |
 | EM17 | know that DEALER doesn't keep the text of my conversations | what I ask stays private |  |
-| EM20 | have a key that keeps everything I send inside, side jobs and subagents included | confidential work never reaches an outside provider |  |
-| EM22 | see which model answered me, and whether it ran inside or outside | I can check that I worked safely | In the usage records |
+| EM20 | have a key that keeps everything I send inside, side jobs and subagents included | confidential work never reaches an outside provider | Subagents aren't recognised: they stay inside because they use the same key |
+| EM22 | see which model answered me, and whether it ran inside or outside | I can check that I worked safely | In each response's headers |
 
 ### Coding agent
 
@@ -104,8 +104,9 @@ Each box is a chapter, with its tables. An arrow points to a chapter whose table
 
 ### What holds everywhere
 
-- **Set up when installed:** the installation's own Flyway migrations create the user and their keys, the policy, the model catalogue and the DECK servers, and, on each DECK server, its workers, profiles, prices and limits. A change is a new migration, applied when the service restarts. There's no management API and no sign-in. The migrations are kept in a private repository, never in the public one.
-- **Ids:** an entity's id is a UUID v7, made by the database, except a lease's, which DEALER makes. Everything refers to ids, so names can change.
+- **Set up when installed:** the installation's own Flyway migrations create the user and their keys, the policy, the model catalogue and the DECK servers, and, on each DECK server, its workers, profiles, prices and limits. A change is a new migration, applied when the service restarts. There's no management API and no sign-in. The migrations are kept in a private repository, never in the public one. They run after the application's own, with a history table of their own.
+- **Migrations that refer to each other:** they give every entity they create a fixed id, so DEALER's and DECK's can name the same one. A DECK server's also load DEALER's id for the server and a copy of the model catalogue, which its profiles need before DEALER first connects. DEALER's first push replaces that copy.
+- **Ids:** an entity's id is a UUID v7, made by the database, except a lease's, which DEALER makes, and those the installation's migrations set. Everything refers to ids, so names can change.
 - **Names** are unique, ignoring case, among entities of a kind. A profile's is unique on its server.
 - **Money** is an amount with its currency. Each DECK server has one currency, which never changes, and DEALER shows costs in it, without converting.
 - **Time** is in UTC.
@@ -177,10 +178,11 @@ Confidential work must never reach Nebius. A request goes outside only if all th
 |---|---|---|
 | **The policy** | It names that outside server | It names none |
 | **The key** | It was made for outside use | Inside-only |
-| **The conversation** | It has never used an inside-only key | |
+| **The conversation** | It has never used an inside-only key, and DEALER knows its history | |
 
 - So confidential work waits when the boards are busy, rather than going out. Once a conversation has used an inside-only key, all of it stays inside for good, since each request carries the whole conversation.
-- A usage record says which server answered, so the user can check what went outside.
+- DEALER sends a conversation outside only if it knows its history. A session opened again under its old id keeps its inside-only mark. These stay inside: a request without a session id, and any other new session whose first request already contains an answer.
+- Every response's headers say which model answered, and whether it ran inside or outside, so the user can check what went outside.
 
 ## 4. Models
 
@@ -190,8 +192,8 @@ Confidential work must never reach Nebius. A request goes outside only if all th
 |---|---|
 | **Model catalogue** | DEALER's tree of model definitions, with one version. |
 | **Model definition** | One node of the catalogue: a model, a variant or a virtual model. Naming it covers everything below it. |
-| **Model** | A definition at the top: a name, its published weights if there are any, its architecture and capabilities. |
-| **Variant** | A definition below a model that adds details, such as a quantisation or an MTP build. |
+| **Model** | A definition at the top: a name, its published weights if there are any, and its capabilities. |
+| **Variant** | A definition below a model, such as one of its quantisations. |
 | **Virtual model** | A name that stands for every real model that meets its criteria, such as `auto-65k`. |
 | **Capability** | Something a model can do: CODING, VISION, REASONING or TOOL_CALLING to start with. |
 
@@ -206,14 +208,14 @@ Confidential work must never reach Nebius. A request goes outside only if all th
 ### The catalogue
 
 - It's a tree with no depth limit and no cycles. Whether a definition is real or virtual is set at the top and inherited. Its parent and kind never change: to move a model, create a new definition.
-- Only a real model at the top has weights, an architecture and capabilities, which its variants inherit and can't change. A virtual model's children narrow it by any criterion.
-- DEALER pushes the real definitions, whole, to every DECK server, whose profiles name only those. The server keeps a copy and never replaces it with an older one; if it holds an older one, DEALER pushes again.
+- Only a real model at the top has weights and capabilities, which its variants inherit and can't change. A profile may lack some of those capabilities ([chapter 9](#9-servers-workers-and-leases)). A virtual model's children narrow it.
+- DEALER pushes the real definitions, whole, to every DECK server, whose profiles name only those. The server keeps a copy and never replaces it with an older one; if it holds an older one, DEALER pushes again. The catalogue's version rises each time DEALER starts, since only a migration changes it.
 - A disabled definition can't be asked for, nor anything below it, and the sessions using it end.
 
 ### Which models can serve a request
 
 - A request may name any definition. Any profile of it, or of anything below it, can serve it, but never a sibling's or its parent's.
-- A virtual model's criteria are all optional, and what it doesn't set, any model meets: an architecture, MTP or not, a quantisation format, all of some capabilities, at least so many bits per weight, and a minimum context window. What a model or a profile doesn't record never matches.
+- A virtual model has two criteria, both optional: the capabilities a model must have, and a minimum context window. What it doesn't set, any model meets.
 
 ## 5. Usage
 
@@ -253,7 +255,7 @@ Confidential work must never reach Nebius. A request goes outside only if all th
 
 | Table | What it holds | Decisions |
 |---|---|---|
-| `session` | Conversations | D186, D187, D366 |
+| `session` | Conversations | D186, D187, D366, D384 |
 
 ![Tables of chapter 6: Conversations](images/dm-v0.6-6-conversations.svg)
 
@@ -266,9 +268,9 @@ stateDiagram-v2
   ENDED --> [*]
 ```
 
-- A session id in a header, the tool's own or the one DEALER returned, names one of the user's open sessions. Without one, the request starts a new session, so a tool should send its session id. Every response returns the session's id in `X-Session-Id`. A tool's own id is at most 200 characters.
+- A session id in a header, the tool's own or the one DEALER returned, names one of the user's open sessions. Without one, each request starts a new session, so v0.6 is for tools that send an id, as Pi can. Every response returns the session's id in `X-Session-Id`. A tool's own id is at most 200 characters.
 - A request that asks for another model switches the session's model: its running requests finish, and it gives up its old lease before it gets the new one.
-- A session ends when the tool closes it, when it's been idle for the session idle time, or when its model may no longer be used. Ending it stops its requests at once. Its id, sent again, opens a new one.
+- A session ends when the tool closes it, when it's been idle for the session idle time, or when its model may no longer be used. Ending it stops its requests at once. Its id, sent again, opens a new one, which keeps its inside-only mark.
 - A conversation goes on with the model and the server of its last attempt that didn't fail, if it can ([chapter 7](#7-leases-and-the-queue)), since its prompt may still be cached there.
 
 ## 7. Leases and the queue
@@ -319,7 +321,7 @@ stateDiagram-v2
 | A profile **could** serve a request if | and it can serve it **now** if |
 |---|---|
 | the policy allows it ([chapter 3](#3-access)) | its server can be reached |
-| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools | its DECK limits have room |
+| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools, none of which the profile lacks | its DECK limits have room |
 | its context window holds the prompt and the answer | |
 
 Those that can are the candidates, worked out again each time. If no profile ever could, DEALER refuses the request and says why. If none can now, it waits. While a server can't be reached, DEALER remembers its profiles.
@@ -328,19 +330,20 @@ Those that can are the candidates, worked out again each time. If no profile eve
 
 1. The one its session has, if it's on a candidate.
 2. A free one on the model the conversation is already using, on the server it was last on if possible.
-3. A free one on the cheapest candidate, by what DEALER estimates the request would cost. Between equally cheap ones, one that's already loaded. The boards cost nothing, so they come first.
+3. A free one on the cheapest candidate, by what DEALER estimates the request would cost. Between equally cheap ones, one that's already loaded. The boards cost nothing, so they come first. An idle lease isn't free until it's released, so a request may go to Nebius before one is handed over (D323).
 4. A handover from another of the user's sessions.
 5. One that DECK makes room for, by ending leases that DEALER allows it to.
-6. Otherwise it waits in the queue. A time limit covers all its waiting, for a lease or for a lease's room, but not time spent loading. After that it gets `503` with `Retry-After`.
+6. Otherwise it waits in the queue. A time limit covers all its waiting, for a lease or for a lease's room, but not time spent loading. After that it gets `503` with `Retry-After`. A tool hears nothing while it waits, so its own timeout must be longer, as Pi's can be.
 
 ### Taking another session's lease
 
 | The lease | Can be taken |
 |---|---|
-| Has nothing running | After 30 idle seconds: a handover |
+| Is on a candidate, with nothing running | After 30 idle seconds: a handover |
+| Is on another profile, with nothing running | Once its minimum lease time has passed, or after 30 idle seconds if it has served only one request: DECK ends it to make room |
 | Is running a request | When its answer ends, for the request first in the queue, once its minimum lease time has passed |
 
-- When the request first in the queue needs several workers, such as Qwen4-35B-A3B, DEALER also names leases still in their minimum time, with the time each may end from. DECK grants the lease at once, and keeps each worker for it as it frees, so nothing behind it can take it. A worker may sit idle for up to the minimum lease time.
+- When the request first in the queue waits for a profile that DECK marks as needing several workers, such as Qwen4-35B-A3B's, DEALER also names leases still in their minimum time, with the time each may end from. DECK grants the lease at once, and keeps each worker for it as it frees, so nothing behind it can take it. A worker may sit idle for up to the minimum lease time.
 - DEALER names the leases DECK may end in order: those with nothing running first; among them, those on the same model, which needn't be loaded. DECK ends as few as it needs. A lease that's already ending isn't named again, and nothing new starts on it.
 - An answer being written always finishes first.
 
@@ -389,6 +392,7 @@ All of these are configuration:
 |---|---|
 | Minimum lease time, and lease idle time | 10 and 15 minutes |
 | Maximum lifetime of a lease | 4 hours |
+| Session idle time | 24 hours |
 | Queue's time limit | 30 minutes |
 | Heartbeats, and how long DECK waits without one | every 30 seconds, 15 minutes |
 
@@ -412,7 +416,7 @@ All of these are configuration:
 |---|---|---|
 | `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306 |
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
-| `model_profile` | Profiles | D200 to D203, D270 |
+| `model_profile` | Profiles | D200 to D203, D270, D387, D389 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D270, D298, D320 |
 | `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
@@ -430,14 +434,15 @@ All of these are configuration:
 ### Profiles
 
 - A profile links to the most specific definition its server knows. Its definition and context window never change: serving something else is a new profile.
-- DEALER sees its id, name, definition, context window, prices, concurrency, readiness, loading time and free leases. The provider's own name for the model, the engine, memory and workers never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
-- On the LOCAL server, a profile says which engine it needs and how much memory in total, never which workers. A model too big for one worker, such as Qwen4-35B-A3B, is split across several, all with the same engine, with slightly more memory in total, and runs slower. On the EXTERNAL server, a profile has an optional maximum concurrency.
+- DEALER sees its id, name, definition, context window, the capabilities it lacks, whether it needs several workers, prices, concurrency, readiness, loading time and free leases. The provider's own name for the model, the engine, memory and workers never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
+- A profile lists any capabilities of its model that it lacks, such as VISION when the model is served without its vision file. It counts as not having them, for requests and virtual models alike.
+- On the LOCAL server, a profile says which engine it needs and how much memory in total, never which workers. DECK marks it as needing several workers when no active worker with that engine has enough memory by itself. A model too big for one worker, such as Qwen4-35B-A3B, is split across several, all with the same engine, with slightly more memory in total, and runs slower. On the EXTERNAL server, a profile has an optional maximum concurrency.
 - Readiness and free leases are worked out as the server runs. Free leases assume that only that profile is taken. DECK sends new ones whenever it grants or ends a lease. DEALER treats them as estimates, and DECK has the final say.
 - Disabling a profile or a worker ends its leases once their current answers finish.
 
 ### Workers and model instances
 
-- A worker runs as many instances as its memory allows, of different models or the same one. Each serves one lease at a time.
+- A worker runs as many instances as its memory allows, of different models or the same one. Each serves one lease at a time, and answers only to a key that DECK reads from a file.
 - An instance goes on running, or starting, after its lease ends, and the next lease on its model uses it. DECK stops it when its room is needed, or when one of its workers is disabled. Its workers and their memory never change.
 - DECK records every instance before it starts it, with its workers, memory, address and last use, so it finds them again after a restart. When it starts, and regularly after that, it checks what each worker's program says is running, and stops any instance it doesn't know. The record is kept as long as a lease names it.
 
@@ -532,7 +537,7 @@ DECK stores every state but ACTIVE and IDLE, which it works out.
 ### Prices and costs
 
 - DECK works out each request's cost and model time, from the prices in force when it started.
-- Every price has a start date, never in the past.
+- Every price has a start date.
 - No price, no use: a profile isn't offered until it has a price in force.
 - DEALER sees every profile's prices, so it can estimate what a request would cost.
 
@@ -552,7 +557,6 @@ Each chapter shows its own tables, and chapter 1 how the chapters fit together. 
 | `UsageOutcome` | COMPLETED, CLIENT_CANCELLED, FAILED |
 | `Protocol` | CHAT_COMPLETIONS |
 | `ModelKind` | MODEL, VIRTUAL |
-| `Architecture` | DENSE, MOE |
 | `Capability` | CODING, VISION, REASONING, TOOL_CALLING |
 | `ServerType` | LOCAL, EXTERNAL |
 | `Readiness` | LOADED, UNLOADED |

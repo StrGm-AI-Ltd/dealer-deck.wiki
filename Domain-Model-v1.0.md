@@ -427,10 +427,11 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 
 - So confidential work waits when nothing inside is free.
 - Once a conversation has used an inside-only login, all of it stays inside for good, its subagents and side sessions included, since each request carries the whole conversation.
+- DEALER sends a conversation outside only if it knows its history. A session opened again under its old id keeps its inside-only mark. A new session whose first request already contains an answer takes the mark of the session it comes from, and stays inside if DEALER doesn't know that one.
 - After DEALER's database is restored from a backup, everything stays inside until an admin has checked the settings ([chapter 8](#8-running-dealer)).
 - All the admins are alerted when a policy is opened to an outside server.
 - No policy undoes a lock, and locking someone stops their answers from outside within seconds.
-- A usage record says which server answered, so users see whether their work went outside, and auditors can list everything that did.
+- Every response's headers say which model answered, and whether it ran inside or outside. A usage record says which server answered, so users see whether their work went outside, and auditors can list everything that did.
 
 ## 4. Models
 
@@ -461,7 +462,7 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 ### The catalogue
 
 - It's a tree with no depth limit and no cycles. Whether a definition is real or virtual is set at the top and inherited. Its parent and kind never change: to move a model, create a new definition.
-- Only a real model at the top has weights, a size, an architecture and capabilities, which its variants inherit and can't change. A variant of an uncensored model is uncensored too. A virtual model's children narrow it by any criterion.
+- Only a real model at the top has weights, a size, an architecture and capabilities, which its variants inherit and can't change. A profile may lack some of those capabilities ([chapter 9](#9-servers-workers-and-leases)). A variant of an uncensored model is uncensored too. A virtual model's children narrow it by any criterion.
 - DEALER pushes the real definitions, whole, to every DECK server, whose profiles name only those. The server keeps a copy and never replaces it with an older one. If a server holds a newer one, because DEALER was restored from a backup, DEALER moves past it; if it holds an older one, DEALER pushes again.
 - A disabled definition can't be asked for, nor anything below it, and the sessions using it end. Nothing new may name a deleted one; DECK keeps its tombstone while a profile names it.
 
@@ -587,7 +588,7 @@ Admins are warned when a company budget or a DECK limit is 80% spent, and the fi
 
 | Table | What it holds | Decisions |
 |---|---|---|
-| `session` | Conversations, with their fingerprints | D186 to D190, D274, D299, D318, D323, D326, D329, D357, D366 |
+| `session` | Conversations, with their fingerprints | D186 to D190, D274, D299, D318, D323, D326, D329, D357, D366, D384 |
 
 ![Tables of chapter 6: Conversations](images/dm-v1.0-6-conversations.svg)
 
@@ -615,7 +616,7 @@ stateDiagram-v2
 - A request joins a session only while it's open.
 - Sessions form a tree with no depth limit. A session and those above and below it belong to one client.
 - A session has no priority, budget or login of its own. A subagent's and a side session's usage count as their client's.
-- A session ends when the client closes it, when it and every session below it have been idle for the session idle time, when its parent ends, when its client is deleted, disabled or blocked, or when the client may no longer use its model. Ending it stops its requests at once. Its id, sent again, opens a new one.
+- A session ends when the client closes it, when it and every session below it have been idle for the session idle time, when its parent ends, when its client is deleted, disabled or blocked, or when the client may no longer use its model. Ending it stops its requests at once. Its id, sent again, opens a new one, which keeps its inside-only mark.
 - Its fingerprint and other hashes are keyed, so a copy of the database can't be used to check guesses about what was asked. They're saved with it, so it survives a restart, and deleted when it ends. A session whose prompt is longer than a request's never matches it.
 - A conversation goes on with the model and the server of its last attempt that didn't fail, if it can ([chapter 7](#7-leases-and-the-queue)), since its prompt may still be cached there.
 
@@ -672,7 +673,7 @@ stateDiagram-v2
 |---|---|
 | the client may use it ([chapter 3](#3-access)) | its server can be reached |
 | a group could pay for it ([chapter 5](#5-budgets-and-usage)) | that group has room, after holds |
-| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools | its DECK limits have room |
+| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools, none of which the profile lacks | its DECK limits have room |
 | its context window holds the prompt and the answer | it isn't failing repeatedly, unless every other one is |
 
 Those that can are the candidates, worked out again each time. If no profile ever could, DEALER refuses the request and says why. If none can now, it waits: a short outage, or money that's only held, refuses nobody. While a server can't be reached, DEALER remembers its profiles. A waiting request whose login is revoked, or whose client loses access, is dropped.
@@ -699,7 +700,7 @@ Those that can are the candidates, worked out again each time. If no profile eve
 - Apart from a handover, only once the minimum lease time has passed. Two kinds of lease need only 30 idle seconds: any lease of the same conversation, and one that has served only one request.
 - An eviction also needs room in the eviction budget, which a handover passes on; one that doesn't happen after all doesn't count. Its request goes back to the queue with its context.
 - Priority 90 and above skips the minimum time and the eviction budget.
-- When the request first in the queue needs several workers, DEALER also names leases still in their minimum time, with the time each may end from. DECK grants the lease at once, and keeps each worker for it as it frees, so nobody behind can take it. A worker may sit idle for up to the minimum lease time.
+- When the request first in the queue waits for a profile that DECK marks as needing several workers, DEALER also names leases still in their minimum time, with the time each may end from. DECK grants the lease at once, and keeps each worker for it as it frees, so nobody behind can take it. A worker may sit idle for up to the minimum lease time.
 - DEALER names the leases DECK may end in order: those with nothing running, then the lowest priority first; among equals, those on the same model, which needn't be loaded. DECK ends as few as it needs. A lease that's already ending isn't named again, and nothing new starts on it. An answer being written always finishes first.
 
 ### Whose turn it is
@@ -772,6 +773,7 @@ All of these are configuration:
 |---|---|
 | Minimum lease time, and lease idle time | 10 and 15 minutes |
 | Maximum lifetime of a lease | 4 hours |
+| Session idle time | 24 hours |
 | Queue's time limit | 30 minutes |
 | Eviction budget | 2 an hour |
 | Heartbeats, and how long DECK waits without one | every 30 seconds, 15 minutes |
@@ -798,7 +800,7 @@ All of these are configuration:
 |---|---|---|
 | `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306 |
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
-| `model_profile` | Profiles | D200 to D203, D270, D324, D331, D339 |
+| `model_profile` | Profiles | D200 to D203, D270, D324, D331, D339, D387, D389 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D249, D270, D298, D313, D320 |
 | `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
@@ -816,8 +818,9 @@ All of these are configuration:
 ### Profiles
 
 - A profile links to the most specific definition its server knows, so two servers serve the same model when their profiles link to the same definition. Its definition and context window never change: serving something else is a new profile.
-- DEALER sees its id, name, definition, context window, prices, concurrency, readiness, loading time, free leases, and whether it keeps failing. The provider's own name for the model, the engine, memory and workers never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
-- On a LOCAL server, a profile says which engine it needs and how much memory in total, never which workers. A model that should have a worker to itself asks for all its memory. An EXTERNAL one has an optional maximum concurrency.
+- DEALER sees its id, name, definition, context window, the capabilities it lacks, whether it needs several workers, prices, concurrency, readiness, loading time, free leases, and whether it keeps failing. The provider's own name for the model, the engine, memory and workers never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
+- A profile lists any capabilities of its model that it lacks, such as VISION when the model is served without its vision file. It counts as not having them, for requests and virtual models alike.
+- On a LOCAL server, a profile says which engine it needs and how much memory in total, never which workers. DECK marks it as needing several workers when no active worker with that engine has enough memory by itself. A model that should have a worker to itself asks for all its memory. An EXTERNAL one has an optional maximum concurrency.
 - Readiness and free leases are worked out as the server runs. Free leases assume that only that profile is taken, and count workers that are switched off. DECK sends new ones whenever it grants or ends a lease. DEALER treats them as estimates, and DECK has the final say.
 - Disabling a profile, a worker or a provider account ends its leases once their current answers finish, and DEALER places their sessions elsewhere.
 
