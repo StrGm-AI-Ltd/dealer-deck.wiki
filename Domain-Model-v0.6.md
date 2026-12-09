@@ -4,7 +4,7 @@ What DEALER + DECK does in v0.6, its first version built from the domain model, 
 
 **Releases:** **v0.6** · v0.8 (page to come) · [v1.0](Domain-Model-v1.0) · [v1.1](Domain-Model-v1.1) · [v2](Domain-Model-v2) · [v3](Domain-Model-v3) · [everything decided](Domain-Model)
 
-**Status (2026-12-09):** agreed (Design §13.46). Nothing of it is built yet.
+**Status (2026-12-09):** agreed (Design §13.46). Nothing of it is built yet: its 17 steps are tracked in [#169](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/169), milestone [v0.6](https://github.com/StrGm-AI-Ltd/dealer-deck/milestone/6).
 
 **What it's for:** one person runs their coding agents through DEALER, on their own network: on two BC-250 boards, with Qwen4-35B-A3B split across both and a smaller model that fits on one, and on Nebius when the boards are busy and the work isn't confidential. It tests the part of the design that's hardest to get right: sharing a few boards between several conversations and models.
 
@@ -564,5 +564,5 @@ In the code, each id, name and bounded value has a type of its own. Their bounds
 
 ## What comes next
 
-- **v0.8**, for a few colleagues, adds sign-in through Keycloak, other users and agents with owners, policies with priorities for everyone or one person, a monthly company budget and a daily limit per person, evictions and fair turns between people, and a queue that several copies of DEALER could share later. Its page comes when its open choices are settled.
+- **v0.8**, for a few colleagues, adds other users and agents with owners, policies with priorities for everyone or one person, a monthly company budget and a daily limit per person, evictions and fair turns between people, and a queue that several copies of DEALER could share later. Its page comes when its open choices are settled: whether it signs people in through Keycloak, serves more APIs, and runs on AWS.
 - **[v1.0](Domain-Model-v1.0)**, the first version a company could really use, adds the rest of its 98 stories: groups from the identity provider, locking a team inside, budgets for some models, other currencies, the website, alerts, auditors, Claude Code and Codex, and production on AWS.
