@@ -3564,7 +3564,8 @@ one person, setting everything up through the installation's own migrations avoi
 
 **Issues:** v0.6 is built in 17 steps, one pull request each, tracked in dealer#169 (milestone v0.6): the API documents first
 (dealer#153), then the tables and rules chapter by chapter. Twenty existing issues that the steps fix moved to v0.6. dealer#128's
-management API, and PR #129 that builds it, stay on hold, since v0.6 is set up by migrations (D383). A milestone v0.8 exists, empty
+management API, and PR #129 that builds it, stay on hold, since v0.6 is set up by migrations (D383). The steps merge into `main`, one pull request each, each
+keeping DEALER + DECK working; v0.5 stays at its tags (the operator's choice). A milestone v0.8 exists, empty
 until its page is written.
 
 **Next:** step 1, the API documents (dealer#153). v1.0's issues are checked against the model later.
