@@ -1,0 +1,365 @@
+@startuml dealer-deck-domain-model
+' DEALER + DECK domain model in v0.6 (2026-12-09): the tables v0.6 needs, for one person. The full model is dealer-deck-domain-model.puml.
+' One company per deployment (D217): there are no tenants, and no organisation entity.
+' Every mutable root also has a version, and every table the timestamps it needs (D240, D280), left out here.
+' Every id is a UUID v7, and DEALER makes a lease's. Names are unique, ignoring case, among entities of their kind in the deployment that aren't deleted.
+hide circle
+left to right direction
+skinparam nodesep 40
+skinparam ranksep 60
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam ArrowColor #44546A
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #44546A
+  FontStyle bold
+}
+skinparam package {
+  BorderColor #8A97A8
+  FontColor #2B3A4E
+  BackgroundColor #F7F9FC
+}
+
+package "DEALER" {
+  entity "client" as client {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique>>
+    description : text
+    * type : USER <<one, in v0.6>>
+    * state : ACTIVE | DISABLED
+    * created_at : timestamptz
+  }
+
+  entity "model_definition" as modelDef {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique in the catalogue>>
+    description : text
+    * kind : MODEL | VIRTUAL <<set at the top, inherited>>
+    parent_id : uuid <<FK model_definition>>
+    weights : text <<top-level models only>>
+    architecture : DENSE | MOE <<models: top level only>>
+    capabilities : Capability[] <<models: top level only>>
+    quantisation_format : text
+    bits_per_weight : numeric
+    mtp : boolean
+    min_context_window : integer <<VIRTUAL only>>
+    * state : ACTIVE | DISABLED
+    * created_at : timestamptz
+  }
+
+  entity "session" as session {
+    * id : uuid <<PK, DECK's session_ref>>
+    --
+    * client_id : uuid <<FK>>
+    client_session_id : text <<at most 200, unique among the open sessions>>
+    * inside_only : boolean <<once its conversation has used an inside-only login; never cleared>>
+    requested_model_id : uuid <<FK model_definition, its last request's>>
+    * state : OPEN | ENDED
+    end_reason : CLOSED | IDLE | ACCESS_ENDED
+    * created_at : timestamptz
+    * last_request_at : timestamptz
+    ended_at : timestamptz
+  }
+
+  entity "held_lease" as heldLease {
+    * lease_id : uuid <<PK, made by DEALER; DECK's lease has the same id>>
+    --
+    * session_id : uuid <<FK, unique; a handover changes it>>
+    * deck_server_id : uuid <<FK>>
+    * profile_id : uuid <<DECK's profile, no FK>>
+    * model_definition_id : uuid <<FK>>
+    granted_at : timestamptz <<null until DECK grants it>>
+    ready_at : timestamptz <<the minimum lease time starts here>>
+    last_used_at : timestamptz <<the lease idle time starts here>>
+    ending_for_session_id : uuid <<FK session; once DECK may end it>>
+    * request_count : integer <<after one, 30 idle seconds are enough to take it>>
+  }
+
+  entity "login" as login {
+    * id : uuid <<PK>>
+    --
+    * client_id : uuid <<FK>>
+    * label : text
+    * state : ACTIVE | REVOKED
+    * api_key_hash : bytea <<unique; made outside DEALER, stored by a migration>>
+    * key_prefix : text <<visible>>
+    * created_at : timestamptz
+    last_used_at : timestamptz
+    expires_at : timestamptz
+    * inside_only : boolean <<true by default; fixed for a key>>
+  }
+
+  entity "access_policy" as policy {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique>>
+    description : text
+    * company_wide : boolean <<fixed; applies to everyone, not linked>>
+    * state : ACTIVE | DISABLED
+  }
+
+  entity "access_policy_grant" as grant {
+    * id : uuid <<PK>>
+    --
+    * access_policy_id : uuid <<FK>>
+    model_definition_id : uuid <<FK; exactly one of the three>>
+    server_type : LOCAL | EXTERNAL
+    deck_server_id : uuid <<FK>>
+  }
+
+  entity "access_policy_outside_server" as outsideServer {
+    * access_policy_id : uuid <<PK, FK>>
+    * deck_server_id : uuid <<PK, FK; EXTERNAL only>>
+  }
+
+  entity "request" as request {
+    * id : uuid <<PK, shared with DECK>>
+    --
+    * session_id : uuid <<FK>>
+    * login_id : uuid <<FK>>
+    * state : WAITING | RUNNING | UNSETTLED <<over, its cost not known yet>>
+    * protocol : CHAT_COMPLETIONS
+    * requested_model_id : uuid <<FK model_definition>>
+    * needs : Capability[] <<what a model must be able to do>>
+    * prompt_tokens : integer <<estimated>>
+    answer_tokens : integer <<the most it allows>>
+    * received_at : timestamptz
+    * waiting_since : timestamptz <<its place in the queue>>
+    * waits_until : timestamptz <<the queue's time limit; time spent loading is added>>
+    started_at : timestamptz
+  }
+
+  entity "usage_record" as usage {
+    * id : uuid <<PK>>
+    --
+    request_id : uuid <<unique with attempt, shared with DECK>>
+    attempt : smallint <<null if never placed>>
+    lease_id : uuid <<DECK's lease, no FK>>
+    * client_id : uuid <<FK>>
+    login_id : uuid <<FK>>
+    session_id : uuid <<FK>>
+    deck_server_id : uuid <<FK; null if never placed>>
+    requested_model_id : uuid <<FK model_definition>>
+    served_model_id : uuid <<FK model_definition; null if never placed>>
+    protocol : CHAT_COMPLETIONS
+    outcome : COMPLETED | CLIENT_CANCELLED | FAILED
+    input_tokens : bigint <<from here on, null until its cost is known>>
+    output_tokens : bigint
+    cached_tokens : bigint
+    model_time : interval
+    cost_amount : numeric <<as DECK charged it, in its currency>>
+    cost_currency : char(3)
+    received_at : timestamptz <<when it arrived>>
+    * overflowed : boolean <<outside only because nothing inside was free>>
+    * started_at : timestamptz
+    ended_at : timestamptz
+    * reconciled : boolean
+    * estimated : boolean <<DECK never reported the cost>>
+  }
+
+  entity "deck_server" as deckServer {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique>>
+    description : text
+    * server_type : LOCAL | EXTERNAL <<fixed>>
+    * base_url : text
+    * key_ref : text <<the key file's name, never the key>>
+    * lease_list_version : bigint
+    * state : ACTIVE | DISABLED
+    * created_at : timestamptz
+  }
+
+  entity "dealer_settings" as dealerSettings {
+    * id : boolean <<PK, always true: one row>>
+    --
+    * catalogue_version : bigint
+  }
+
+}
+
+package "DECK" {
+  entity "deck_settings" as deckSettings {
+    * id : boolean <<PK, always true: one row>>
+    --
+    * server_type : LOCAL | EXTERNAL <<fixed>>
+    * currency : char(3) <<of its prices, limits and costs; fixed>>
+    deck_server_id : uuid <<DEALER's id for this server, once registered>>
+    catalogue_version : bigint <<DEALER's version it holds>>
+    lease_list_version : bigint <<the newest it has seen>>
+    upstream_provider : text <<EXTERNAL, fixed>>
+    upstream_base_url : text <<EXTERNAL>>
+  }
+
+  entity "provider_account" as account {
+    * id : uuid <<PK>>
+    --
+    * name : text <<one, for Nebius>>
+    * secret_ref : text <<the file its key is read from>>
+    * state : ACTIVE | DISABLED
+    * created_at : timestamptz
+  }
+
+  entity "deck_limit" as deckLimit {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique>>
+    * amount : numeric <<money, in the server's currency>>
+    * calendar_period : DAY | WEEK | MONTH | YEAR
+  }
+
+  entity "deck_limit_counter" as deckCounter {
+    * deck_limit_id : uuid <<PK, FK>>
+    * slot_start : timestamptz <<PK>>
+    --
+    * used : numeric
+    * held : numeric <<counts as used when DECK restarts>>
+  }
+
+  entity "usage_record" as deckUsage {
+    * id : uuid <<PK>>
+    --
+    request_id : uuid <<from DEALER, unique with attempt>>
+    attempt : smallint
+    * lease_id : uuid <<FK>>
+    * session_ref : uuid <<DEALER's session at the time, no FK>>
+    input_tokens : bigint
+    output_tokens : bigint
+    cached_tokens : bigint
+    model_time : interval
+    cost_amount : numeric <<the server's currency; once known>>
+    * started_at : timestamptz <<created here; tokens, time and cost follow>>
+    ended_at : timestamptz <<completed here, then never changed>>
+  }
+
+
+  entity "model_definition" as deckModelDef {
+    * id : uuid <<PK, DEALER's id>>
+    --
+    * name : text
+    parent_id : uuid <<FK model_definition>>
+    * state : ACTIVE | DISABLED
+    .. a copy of DEALER's real definitions, pushed by DEALER ..
+  }
+
+  entity "model_profile" as profile {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique on the server>>
+    * model_definition_id : uuid <<FK copy, fixed>>
+    * context_window : integer <<fixed>>
+    loading_time : interval <<null without a load step>>
+    max_concurrency : integer <<external; null for no limit>>
+    * upstream_model_name : text <<never leaves DECK>>
+    engine : text <<LOCAL; never leaves DECK>>
+    memory_bytes : bigint <<LOCAL, in total; DECK chooses the workers, one or several>>
+    * state : ACTIVE | DISABLED
+    * created_at : timestamptz
+  }
+
+  entity "profile_price" as price {
+    * model_profile_id : uuid <<PK, FK>>
+    * valid_from : timestamptz <<PK; not in the past; without one in force, not offered>>
+    --
+    * input_per_million : numeric
+    * cached_input_per_million : numeric
+    * output_per_million : numeric
+  }
+
+  entity "worker" as worker {
+    * id : uuid <<PK>>
+    --
+    * name : text <<unique on the server>>
+    * address : text <<of the program that starts and stops its instances; never leaves DECK>>
+    * key_ref : text <<that program's key, the store's name for it>>
+    * memory_bytes : bigint
+    * state : ACTIVE | DISABLED
+  }
+
+  entity "worker_engine" as workerEngine {
+    * worker_id : uuid <<PK, FK>>
+    * engine : text <<PK>>
+    --
+    key_ref : text <<the store's name, never the key>>
+  }
+
+  entity "model_instance" as instance {
+    * id : uuid <<PK>>
+    --
+    * model_profile_id : uuid <<FK, fixed>>
+    * state : PLANNED | STARTING | RUNNING | STOPPING | STOPPED
+    address : text <<once started; never leaves DECK>>
+    * created_at : timestamptz
+    last_used_at : timestamptz <<the one unused longest is stopped first>>
+    stopped_at : timestamptz <<kept while a lease names it>>
+  }
+
+  entity "model_instance_worker" as instanceWorker {
+    * model_instance_id : uuid <<PK, FK>>
+    * worker_id : uuid <<PK, FK>>
+    --
+    * memory_bytes : bigint <<DECK's split>>
+  }
+
+  entity "lease" as lease {
+    * id : uuid <<PK, made by DEALER>>
+    --
+    * model_profile_id : uuid <<FK, fixed for its life>>
+    provider_account_id : uuid <<FK, external only, fixed for its life>>
+    * session_ref : uuid <<DEALER's session id, no FK; a handover changes it>>
+    model_instance_id : uuid <<FK, local only, fixed for its life>>
+    may_end_from : timestamptz <<DEALER's word, while its minimum time lasts>>
+    ending_for_lease_id : uuid <<FK lease; ends after its current answer, and only that lease may use its memory>>
+    * state : WAITING_FOR_ROOM | LOADING | READY | RELEASED | EVICTED | ABANDONED | FAILED <<ACTIVE and IDLE worked out>>
+    * created_at : timestamptz
+    ready_at : timestamptz <<the minimum lease time starts here>>
+    ended_at : timestamptz
+  }
+}
+
+client ||--o{ login : logs in with
+policy ||--o{ grant
+policy ||--o{ outsideServer
+deckServer ||--o{ outsideServer
+deckServer |o--o{ grant
+client ||--o{ usage
+login |o--o{ usage
+deckServer |o--o{ usage
+account |o--o{ lease
+usage |o..o| deckUsage : request id and attempt, no FK
+deckLimit ||--o{ deckCounter
+client ||--o{ session
+session |o--o{ session : parent of
+session |o--o{ usage
+session ||--o{ request
+login ||--o{ request
+session ||--o| heldLease
+session |o--o{ heldLease : ending for
+modelDef ||--o{ request
+modelDef |o--o{ session
+modelDef ||--o{ heldLease
+deckServer ||--o{ heldLease
+heldLease |o..o| lease : by id, no FK
+modelDef |o--o{ modelDef : parent of
+modelDef |o--o{ grant
+modelDef |o--o{ usage : requested
+modelDef |o--o{ usage : served
+modelDef |o..o{ deckModelDef : pushed copy, no FK
+deckServer ||..|| deckSettings : by id, no FK
+deckModelDef |o--o{ deckModelDef : parent of
+deckModelDef ||--o{ profile
+profile ||--o{ price
+profile ||--o{ instance
+instance |o--o{ lease
+instance ||--|{ instanceWorker
+worker ||--o{ instanceWorker
+worker ||--|{ workerEngine
+lease |o--o{ lease : ending for
+profile ||--o{ lease
+lease ||--o{ deckUsage
+@enduml

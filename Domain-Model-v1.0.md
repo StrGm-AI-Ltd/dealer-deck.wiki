@@ -2,7 +2,7 @@
 
 What DEALER + DECK does in v1.0, the first version a company could really use, and the part of the domain model it needs: the user stories it delivers, then the tables and rules behind them, without anything that comes later. It's the [Domain model](Domain-Model) as it stands at that release, with 45 of its 49 tables; where the two differ, the Domain model page and the [Design](Design) decide.
 
-**Releases:** **v1.0** · [v1.1](Domain-Model-v1.1) · [v2](Domain-Model-v2) · [v3](Domain-Model-v3) · [everything decided](Domain-Model)
+**Releases:** [v0.6](Domain-Model-v0.6) · v0.8 · **v1.0** · [v1.1](Domain-Model-v1.1) · [v2](Domain-Model-v2) · [v3](Domain-Model-v3) · [everything decided](Domain-Model)
 
 **Status (2026-12-09):** agreed (Design §13.45). The existing code doesn't match it yet; it'll be refactored, one step per commit.
 

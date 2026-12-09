@@ -1,10 +1,10 @@
 # DEALER + DECK domain model
 
-The domain model of DEALER + DECK: its language, its entities and the rules that must always hold. It comes from the operator's vision of the domain, reviewed question by question since 2026-11-30 (rounds 40 to 58 of the [Design](Design), decisions D173 to D380), never from the code. The APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept changes this page first, then the API, then the schema, then the code.
+The domain model of DEALER + DECK: its language, its entities and the rules that must always hold. It comes from the operator's vision of the domain, reviewed question by question since 2026-11-30 (rounds 40 to 58 of the [Design](Design), decisions D173 to D383), never from the code. The APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept changes this page first, then the API, then the schema, then the code.
 
 **Status (2026-12-09):** agreed in full, and checked against the [user stories](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/151). The existing code doesn't match it yet; it'll be refactored, one step per commit.
 
-**How to read it:** each chapter covers one topic: its terms, its tables, then how it works. Every rule is written once, so a chapter that needs another's links to it. Numbers such as D344 are decisions in the Design, and #150 is an issue. Each release has a page of its own, with the user stories it delivers and the model as it stands then: [v1.0](Domain-Model-v1.0), [v1.1](Domain-Model-v1.1), [v2](Domain-Model-v2) and [v3](Domain-Model-v3).
+**How to read it:** each chapter covers one topic: its terms, its tables, then how it works. Every rule is written once, so a chapter that needs another's links to it. Numbers such as D344 are decisions in the Design, and #150 is an issue. Each release has a page of its own, with the user stories it delivers and the model as it stands then: [v0.6](Domain-Model-v0.6), [v1.0](Domain-Model-v1.0), [v1.1](Domain-Model-v1.1), [v2](Domain-Model-v2) and [v3](Domain-Model-v3).
 
 ## Contents
 
