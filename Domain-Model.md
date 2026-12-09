@@ -1,10 +1,10 @@
 # DEALER + DECK domain model
 
-The domain model of DEALER + DECK: its language, its entities and the rules that must always hold. It comes from the operator's vision of the domain, reviewed question by question since 2026-11-30 (rounds 40 to 57 of the [Design](Design), decisions D173 to D377), never from the code. The APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept changes this page first, then the API, then the schema, then the code.
+The domain model of DEALER + DECK: its language, its entities and the rules that must always hold. It comes from the operator's vision of the domain, reviewed question by question since 2026-11-30 (rounds 40 to 58 of the [Design](Design), decisions D173 to D380), never from the code. The APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept changes this page first, then the API, then the schema, then the code.
 
 **Status (2026-12-09):** agreed in full, and checked against the [user stories](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/151). The existing code doesn't match it yet; it'll be refactored, one step per commit.
 
-**How to read it:** each chapter covers one topic: its terms, its tables, then how it works. Every rule is written once, so a chapter that needs another's links to it. Numbers such as D344 are decisions in the Design, and #150 is an issue. Parts of the model are built in later releases; the user stories say which.
+**How to read it:** each chapter covers one topic: its terms, its tables, then how it works. Every rule is written once, so a chapter that needs another's links to it. Numbers such as D344 are decisions in the Design, and #150 is an issue. Each release has a page of its own, with the user stories it delivers and the model as it stands then: [v1.0](Domain-Model-v1.0), [v1.1](Domain-Model-v1.1), [v2](Domain-Model-v2) and [v3](Domain-Model-v3).
 
 ## Contents
 
@@ -38,63 +38,9 @@ One company runs one deployment, for its own staff and agents. There are no tena
 
 Each entity belongs to one service, and the other never changes it. The two share no foreign keys: they refer to each other's entities by id.
 
-```mermaid
-classDiagram
-  direction LR
-  namespace DEALER {
-    class Client
-    class Login
-    class Group
-    class AccessPolicy
-    class BudgetPolicy
-    class ModelDefinition
-    class Session
-    class HeldLease
-    class Request
-    class UsageRecord
-    class DeckServer
-  }
-  namespace DECK {
-    class ModelProfile
-    class Worker
-    class ModelInstance
-    class Lease
-    class ProviderAccount
-    class DeckLimit
-  }
-  Client "1" *-- "0..*" Login : logs in with
-  Client "0..*" --> "0..1" Client : owned by
-  Client "0..*" -- "0..*" Group : member of
-  Client "0..*" -- "0..*" Group : excluded from
-  Client "0..*" -- "0..*" Group : heads
-  Group "0..*" --> "0..1" Group : parent
-  Client "0..*" -- "0..*" AccessPolicy : has
-  Group "0..*" -- "0..*" AccessPolicy : has
-  AccessPolicy "0..*" -- "0..*" ModelDefinition : grants
-  AccessPolicy "0..*" -- "0..*" DeckServer : may go outside to
-  BudgetPolicy "0..*" --> "0..1" BudgetPolicy : caps
-  BudgetPolicy "0..*" --> "0..1" Client : held by
-  BudgetPolicy "0..*" --> "0..1" Group : held by
-  ModelDefinition "0..*" --> "0..1" ModelDefinition : parent
-  Session "0..*" --> "1" Client : of
-  Session "0..*" --> "0..1" Session : parent
-  Session "1" *-- "0..1" HeldLease : holds
-  Request "0..*" --> "1" Session : in
-  Request "0..*" --> "1" Login : made with
-  UsageRecord "0..*" --> "0..1" Request : of
-  UsageRecord "0..*" --> "0..1" Session : in
-  UsageRecord "0..*" --> "0..*" BudgetPolicy : charged to
-  HeldLease "0..1" --> "0..1" Lease : by id
-  DeckServer "1" --> "0..*" ModelProfile : by id
-  ModelProfile "0..*" --> "1" ModelDefinition : serves
-  Lease "0..*" --> "1" ModelProfile : uses
-  Lease "0..*" --> "0..1" ModelInstance : runs on
-  Lease "0..*" --> "0..1" ProviderAccount : uses
-  ModelInstance "0..*" --> "1" ModelProfile : runs
-  ModelInstance "0..*" --> "1..*" Worker : on
-  DeckLimit "0..*" --> "0..1" ProviderAccount : on
-  DeckLimit "0..*" --> "0..1" Worker : on
-```
+![Map of the chapters: the tables each holds, and the chapters whose tables they refer to](images/dm-map.svg)
+
+Each box is a chapter, with its tables. An arrow points to a chapter whose tables it refers to, and a dashed one joins DEALER and DECK, which refer to each other's tables by id, without a foreign key. Each chapter's section *Tables* has a diagram of its own tables, with their columns and keys, in crow's-foot notation; tables from other chapters that they refer to are grey.
 
 ### What holds everywhere
 
@@ -167,6 +113,8 @@ stateDiagram-v2
 | `group_mapping` | Which of an identity provider's groups is which DEALER group | D174, D220, D303, D338 |
 
 A client changes together with its logins, memberships, exclusions and links to policies; a group with its heads, links to policies and personal limits.
+
+![Tables of chapter 2: People and groups](images/dm-2-people.svg)
 
 ### Who may do what
 
@@ -256,6 +204,8 @@ Being disabled or paused is stored; the other two are worked out. An owner can't
 
 A policy changes together with its grants and outside servers.
 
+![Tables of chapter 3: Access](images/dm-3-access.svg)
+
 ### Policies
 
 - Policies only add: a client may use whatever any of its policies in force grants, and none takes away what another grants. The exceptions, which only restrict, are an agent's own policies and subagent policies.
@@ -328,6 +278,8 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 | `model_definition` | The catalogue | D196, D197, D199, D339, D340, D349, D362, D374 |
 | `model_definition_extra_name` | Extra names, unique among all the catalogue's names | D348 |
 
+![Tables of chapter 4: Models](images/dm-4-models.svg)
+
 ### The catalogue
 
 - It's a tree with no depth limit and no cycles. Whether a definition is real or virtual is set at the top and inherited. Its parent and kind never change: to move a model, create a new definition.
@@ -380,6 +332,10 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 | `exchange_rate` | Each currency's rate for a day | D184, D254, D267, D331 |
 
 A budget changes together with its limits and model rules, and a usage record with its charges.
+
+![Tables of chapter 5: Budgets](images/dm-5-budgets.svg)
+
+![Tables of chapter 5: Usage](images/dm-5-usage.svg)
 
 ### Three levels of limit
 
@@ -480,6 +436,8 @@ Holds are stored one row per limit, so after a crash exactly what was held is re
 |---|---|---|
 | `session` | Conversations, with their fingerprints | D186 to D190, D274, D299, D318, D323, D326, D329, D357, D366 |
 
+![Tables of chapter 6: Conversations](images/dm-6-conversations.svg)
+
 ### Which session a request belongs to
 
 1. **A marker** means the subagent's own session, found by its agent id and linked to its parent's, if DEALER finds that. Subagent policies apply either way.
@@ -535,6 +493,8 @@ stateDiagram-v2
 | `lease_eviction` | Evictions, to count the eviction budget | D276, D285, D327, D337 |
 
 A request changes together with its holds. A held lease is on its own, since it can move between sessions. The dispatcher's transaction deliberately changes several of these at once.
+
+![Tables of chapter 7: Leases and the queue](images/dm-7-leases.svg)
 
 ### A request's life
 
@@ -627,6 +587,8 @@ Those that can are the candidates, worked out again each time. If no profile eve
 | `sent_alert` | Alerts that have been sent, so each is sent once | D376 |
 | `audit_entry` | Change records | D278, D289, D338, D342 |
 
+![Tables of chapter 8: Running DEALER](images/dm-8-running.svg)
+
 ### The website
 
 Admins do DEALER's admin work there. Users create keys, copy the settings for their tools, and see their usage, their access and roughly how long the queue will take. A DECK server's own settings get screens of their own (#143).
@@ -699,6 +661,8 @@ All of these are configuration:
 | `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
 | `lease_cap` | Lease caps, one per definition | D202 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
+
+![Tables of chapter 9: Servers, workers and leases](images/dm-9-deck.svg)
 
 ### DECK servers
 
@@ -809,6 +773,8 @@ After several failures in a row, DECK avoids a worker or a provider account for 
 | `usage_record` | What each attempt and idle lease used and cost | D184, D227, D249, D269, D337, D362 |
 | `audit_entry` | Change records | D278, D297, D332 |
 
+![Tables of chapter 10: DECK's money](images/dm-10-deck-money.svg)
+
 ### Serving a request
 
 1. On an EXTERNAL server, DECK picks the lease's provider account: the first, in order, whose limits have room and that it isn't avoiding. All of them are with the server's one provider.
@@ -830,9 +796,7 @@ After several failures in a row, DECK avoids a worker or a provider account for 
 
 ## 11. Tables and enums
 
-Every table with its columns and keys, in PlantUML's crow's-foot notation ([source](dealer-deck-domain-model.puml)). Groups are called `client_group`, because `group` is a reserved word in SQL.
-
-![Entity diagram of the DEALER + DECK domain model](images/dealer-deck-domain-model.svg)
+Each chapter shows its own tables, and chapter 1 how the chapters fit together. All of them come from [one PlantUML file](dealer-deck-domain-model.puml), which lists every table, column and key. Groups are called `client_group`, because `group` is a reserved word in SQL.
 
 | Enum | Values |
 |---|---|
