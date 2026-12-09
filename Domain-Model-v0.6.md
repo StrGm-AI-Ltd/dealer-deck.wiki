@@ -4,7 +4,7 @@ What DEALER + DECK does in v0.6, its first version built from the domain model, 
 
 **Releases:** **v0.6** · v0.8 (page to come) · [v1.0](Domain-Model-v1.0) · [v1.1](Domain-Model-v1.1) · [v2](Domain-Model-v2) · [v3](Domain-Model-v3) · [everything decided](Domain-Model)
 
-**Status (2026-12-09):** agreed (Design §13.46 and §13.47). Nothing of it is built yet: its 22 steps are tracked in [#169](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/169). The first seven to be built are milestone v0.6, and the rest are v0.7 (D392).
+**Status (2026-12-09):** agreed (Design §13.46 and §13.47). Nothing of it is built yet: its 22 steps are tracked in [#169](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/169). The first five to be built are milestone v0.6, and the rest are v0.7 (D392).
 
 **What it's for:** one person runs their coding agents through DEALER, on their own network: on two BC-250 boards, with Qwen4-35B-A3B split across both and a smaller model that fits on one, and on Nebius when no board is free and the work isn't confidential. It tests the part of the design that's hardest to get right: sharing a few boards between several conversations and models.
 
