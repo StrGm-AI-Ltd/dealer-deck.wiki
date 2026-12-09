@@ -1540,6 +1540,8 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D388 | 2026-12-09 / 60 | v0.6 keeps D323's order: an idle conversation's board isn't handed over before a request goes to a paid provider (C12). The conversation that lost it would probably have to be processed again from the start | **operator** (kept their earlier choice) | §13.47 |
 | D389 | 2026-12-09 / 60 | A profile lists any of its model's capabilities that it lacks, such as VISION when the model is served without its vision file (C15). It counts as not having them, for requests and virtual models alike. Otherwise DEALER would send images to a server that can't read them (amends D197) | **analysis (accepted)** | §13.47 |
 | D390 | 2026-12-09 / 60 | v0.6's other corrections. Its migrations give what they create fixed ids, and a DECK server's also load a copy of the catalogue and DEALER's id for the server, which its profiles need before DEALER first connects (C2). An idle lease on another profile can be ended once its minimum time has passed, or after 30 idle seconds if it has served only one request (C8). Virtual models are chosen only by capabilities and context window, as D382 says (C21). The boards' inference servers need a key (C27). Where v0.6's page differs from the main one, it decides for v0.6 (C13). The session idle time is 24 hours by default, in every release (C26; amends D274, D378, D383) | **analysis (accepted)** | §13.47 |
+| D391 | 2026-12-09 / 61 | The rest is planned one milestone at a time, to get working software quickly without a rewrite later. Stories beyond the next milestone stay at one line; risky assumptions are tested first; the next milestone is modelled in detail, in two days at most and with one review; only decisions that are hard to undo are checked against later milestones. A model change updates the main page and the current release's page only (amends D378) | **operator** (the process); the experiments, the hard-to-undo decisions and the time limit are **analysis (accepted)** | §13.48 |
+| D392 | 2026-12-09 / 61 | v0.6 is the seven steps that let the operator run coding agents on their own boards, with v0.5's queue (dealer#153, #154, #156, #158, #159, #160 and #171). The other 15 steps become v0.7, split further once v0.6 is in use (amends D382, D385) | **analysis (accepted)** | §13.48 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3609,8 +3611,15 @@ So `UD-Q4_K_M` leaves no real room for a smaller model, and little context for a
 tokens on both boards; that's an estimate. Testing one, with its loading time and tool calls, was agreed and then postponed, since the
 boards were offline.
 
-**Next:** the review's remaining points, which are v0.8's scope (C19) and v1.0's outdated issues (C18). Then step 1, the API documents
-(dealer#153).
+**Next:** the way of working changed; §13.48 records it.
+
+## 13.48 One milestone at a time (sixty-first round, 2026-12-09)
+
+The operator found the model good, but the time spent on it too long: ten days and 218 decisions, when v0.6 needs about half of its
+tables. From now on, one milestone is planned at a time (D391), and v0.6 is reduced to the seven steps that make it usable (D392).
+v0.8's scope and v1.0's outdated issues (C18 and C19) wait until their turn.
+
+**Next:** step 1 (dealer#153).
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
