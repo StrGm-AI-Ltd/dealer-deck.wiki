@@ -335,6 +335,8 @@ A budget changes together with its limits and model rules, and a usage record wi
 
 ![Tables of chapter 5: Budgets](images/dm-5-budgets.svg)
 
+![Tables of chapter 5: Daily limits](images/dm-5-daily.svg)
+
 ![Tables of chapter 5: Usage](images/dm-5-usage.svg)
 
 ### Three levels of limit
@@ -662,7 +664,9 @@ All of these are configuration:
 | `lease_cap` | Lease caps, one per definition | D202 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
 
-![Tables of chapter 9: Servers, workers and leases](images/dm-9-deck.svg)
+![Tables of chapter 9: Servers and profiles](images/dm-9-deck.svg)
+
+![Tables of chapter 9: Workers, instances and leases](images/dm-9-workers.svg)
 
 ### DECK servers
 
