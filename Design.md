@@ -1542,7 +1542,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D390 | 2026-12-09 / 60 | v0.6's other corrections. Its migrations give what they create fixed ids, and a DECK server's also load a copy of the catalogue and DEALER's id for the server, which its profiles need before DEALER first connects (C2). An idle lease on another profile can be ended once its minimum time has passed, or after 30 idle seconds if it has served only one request (C8). Virtual models are chosen only by capabilities and context window, as D382 says (C21). The boards' inference servers need a key (C27). Where v0.6's page differs from the main one, it decides for v0.6 (C13). The session idle time is 24 hours by default, in every release (C26; amends D274, D378, D383) | **analysis (accepted)** | §13.47 |
 | D391 | 2026-12-09 / 61 | The rest is planned one milestone at a time, to get working software quickly without a rewrite later. Stories beyond the next milestone stay at one line; risky assumptions are tested first; the next milestone is modelled in detail, in two days at most and with one review; only decisions that are hard to undo are checked against later milestones. A model change updates the main page and the current release's page only (amends D378) | **operator** (the process); the experiments, the hard-to-undo decisions and the time limit are **analysis (accepted)** | §13.48 |
 | D392 | 2026-12-09 / 61 | v0.6 is the five steps that let the operator run coding agents on their own boards, with v0.5's queue (dealer#153, #158, #159, #160 and #171). The other steps become v0.7, split further once v0.6 is in use (amends D382, D385) | **analysis (accepted)** | §13.48 |
-| D393 | 2026-12-09 / 61 | Every milestone from v1.0 on has a security review, which gates its release: the threat model updated for what the milestone adds, access, confidential work, secrets, dependencies, infrastructure, and an attempt to break in; a report on the wiki, an issue per finding, and no critical or high finding open (dealer#180 for v1.0, #181 v1.1, #182 v2, #183 v3). A milestone created later gets one too | **operator** (the reviews); the scope and the release gate are **analysis (accepted)** | §13.48 |
+| D393 | 2026-12-09 / 61 | Every milestone from v1.0 on has a security review, which gates its release: the threat model updated for what the milestone adds, access, confidential work, secrets, dependencies, infrastructure, and an attempt to break in; a report on the wiki, an issue per finding, and no critical or high finding open (dealer#180 for v1.0, #181 v1.1, #182 v2, #183 v3). A milestone created later gets one too *(the same day: v0.8 too, a lighter review before the pilot, dealer#184, with no outside penetration test)* | **operator** (the reviews); the scope and the release gate are **analysis (accepted)** | §13.48 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3620,7 +3620,7 @@ The operator found the model good, but the time spent on it too long: ten days a
 tables. From now on, one milestone is planned at a time (D391), and v0.6 is reduced to the five steps that make it usable (D392).
 v0.8's scope and v1.0's outdated issues (C18 and C19) wait until their turn.
 
-Every milestone from v1.0 on also gets a security review that gates its release (D393).
+Every milestone from v1.0 on also gets a security review that gates its release, and v0.8 a lighter one before the pilot (D393). The repository's secret scanning, push protection and Dependabot alerts were turned on the same day.
 
 **Next:** step 1 (dealer#153).
 
