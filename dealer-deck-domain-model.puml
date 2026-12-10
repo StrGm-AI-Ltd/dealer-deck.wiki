@@ -27,7 +27,8 @@ package "DEALER" {
   entity "client" as client {
     * id : uuid <<PK>>
     --
-    * name : text <<unique per owner; one set without>>
+    name : text <<agents only: unique per owner; one set without>>
+    display_name : text <<users only: their full name as one field, as the identity provider gives it; not unique>>
     description : text
     * type : USER | AGENT
     * state : ACTIVE | DISABLED | DELETED

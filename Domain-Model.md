@@ -1,6 +1,6 @@
 # DEALER + DECK domain model
 
-The domain model of DEALER + DECK: its language, its entities and the rules that must always hold. It comes from the operator's vision of the domain, reviewed question by question since 2026-11-30 (rounds 40 to 60 of the [Design](Design), decisions D173 to D390), never from the code. The APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept changes this page first, then the API, then the schema, then the code.
+The domain model of DEALER + DECK: its language, its entities and the rules that must always hold. It comes from the operator's vision of the domain, reviewed question by question since 2026-11-30 (rounds 40 to 62 of the [Design](Design), decisions D173 to D394), never from the code. The APIs, the database tables and the code's `model` packages are views of it: a feature that adds or changes a concept changes this page first, then the API, then the schema, then the code.
 
 **Status (2026-12-09):** agreed in full, and checked against the [user stories](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/151). The existing code doesn't match it yet; it'll be refactored, one step per commit.
 
@@ -45,7 +45,7 @@ Each box is a chapter, with its tables. An arrow points to a chapter whose table
 ### What holds everywhere
 
 - **Ids:** an entity's id is a UUID v7, made by the database, except a lease's, which DEALER makes. A few tables have none, such as a personal limit, which its group and client identify. Everything refers to ids, so names can change.
-- **Names** are unique, ignoring case, among entities of a kind that aren't deleted, so a deleted one's can be used again. An agent's is unique among its owner's agents, while users and agents without an owner share one set of names. A policy a user wrote is unique among their own, and a profile on its server.
+- **Names** are unique, ignoring case, among entities of a kind that aren't deleted, so a deleted one's can be used again. Only agents have names: an agent's is unique among its owner's agents, and agents without an owner share one set. People have a display name instead, which needn't be unique (D394). A policy a user wrote is unique among their own, and a profile on its server.
 - **Versions:** whatever can be changed has one, and a change based on an old version is refused. What changes as the system runs, such as last-used times, memberships from an identity provider, lease list versions and failures, doesn't raise it.
 - **Change records:** every change is recorded in its own transaction: who made it, what changed and when, with people by id only and never a secret. It's written to the log as well, and no API changes it. Something without an id is named by its group's or its server's. Admins and auditors can list the records by date; searching them comes in v3 (#142).
 - **Money** is an amount with its currency. DEALER's budgets and displays use one company currency, and costs in others are converted at the European Central Bank's most recent rate, which DEALER fetches daily. A currency without a rate can't be spent.
@@ -89,7 +89,7 @@ stateDiagram-v2
 | Term | Meaning |
 |---|---|
 | **Client** | Anyone DEALER serves: a user or an agent. Its type never changes. |
-| **User** | A person. Has no owner. |
+| **User** | A person. Has no owner. Identified by their email, and shown by their display name: their full name as one field, as the identity provider gives it, never split into parts and not unique (D394). |
 | **Agent** | Software with an account of its own. Its owner is a user, another agent or nobody. |
 | **Company agent** | An agent without an owner, such as a CI pipeline's, which goes on working when the person who created it leaves. It has a contact, a user who's alerted about it, or the admins until one is chosen. |
 | **Tool** | A program that sends a client's requests, such as a coding tool. It isn't a client: it uses its client's login. |
@@ -105,7 +105,7 @@ stateDiagram-v2
 
 | Table | What it holds | Decisions |
 |---|---|---|
-| `client` | Users and agents | D173, D218, D243, D245, D261, D283, D286, D290, D311, D338, D342, D344, D347, D361 |
+| `client` | Users and agents | D173, D218, D243, D245, D261, D283, D286, D290, D311, D338, D342, D344, D347, D361, D394 |
 | `login` | API keys, as hashes, and OAuth2 identities | D174, D242, D286, D287, D344 |
 | `client_group` | Groups | D175, D256, D282, D291, D321, D341, D344 |
 | `group_membership` | Who's in which group, by an admin's decision or an identity provider's | D175, D243, D261, D362 |
@@ -135,7 +135,7 @@ A client changes together with its logins, memberships, exclusions and links to 
 
 1. DEALER checks the token against an identity provider in its configuration, audience included. If it has no email, as with Cognito, DEALER asks the provider for it.
 2. If an active login has the token's provider and subject, its client is signed in. Otherwise, DEALER links a new login to the user with the same email, if the provider has verified it, an admin chose that provider for that user, and nobody has ever signed in as them. An admin can let a user be linked again, once, for a few days, which revokes their earlier OAuth2 logins.
-3. Failing that, it creates a user, if the provider's switch for that is on, the email is verified and nobody has it, and that provider and subject were never revoked. If the name is taken, the email is added to it. Otherwise it refuses.
+3. Failing that, it creates a user, if the provider's switch for that is on, the email is verified and nobody has it, and that provider and subject were never revoked. Its display name is the one the provider gives, even if another user has the same. Otherwise it refuses.
 4. The user joins the groups that the token's groups map to.
 
 - An email belongs to one user who isn't deleted, ignoring case. An admin can change it.
