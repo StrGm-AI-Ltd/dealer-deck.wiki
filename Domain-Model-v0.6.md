@@ -444,7 +444,7 @@ All of these are configuration:
 ### Workers and model instances
 
 - A worker runs as many instances as its memory allows, of different models or the same one. Each serves one lease at a time, and answers only to a key that DECK reads from a file.
-- A split model's parts each get a share of the model's layers, which DECK sets.
+- A split model's parts each get a share of the model's layers, which DECK plans. The inference engine's own memory fit places the layers, so a share that's slightly wrong can't run a board out of memory (D398).
 - An instance goes on running, or starting, after its lease ends, and the next lease on its model uses it. DECK stops it when its room is needed, or when one of its workers is disabled. Its workers and their memory never change.
 - DECK records every instance before it starts it, with its workers, memory, address and last use, so it finds them again after a restart. When it starts, and regularly after that, it checks what each worker's program says is running, and stops any instance it doesn't know. The record is kept as long as a lease names it.
 
