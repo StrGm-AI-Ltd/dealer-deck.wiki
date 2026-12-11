@@ -429,7 +429,7 @@ All of these are configuration:
 
 - Each runs next to the machines it controls, on the user's network: one for the boards, and one for Nebius. DEALER reaches both directly.
 - When DEALER connects, it checks the server's type against its own record, and every call names DEALER's id for the server, which the server checks. A server's type and provider never change.
-- Until the local DECK server is built ([#160](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/160)), a LOCAL server may also have a provider and its address: the OpenAI-compatible server in front of a model server on the operator's own machines, such as oMLX or the boards' llama.cpp, as in v0.5. Its profiles then have a maximum concurrency too: how many requests the model server takes at once. #160 restores the rule that only the EXTERNAL server has them (D396).
+- Until the Mac has a way of its own to run models under DECK ([#205](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/205), D400), a LOCAL server may also have a provider and its address: the OpenAI-compatible server in front of a model server on the operator's own machines, such as oMLX or the boards' llama.cpp, as in v0.5. Its profiles then have a maximum concurrency too: how many requests the model server takes at once. #205 restores the rule that only the EXTERNAL server has them (D396, D400).
 - An unreachable server gets no new requests; its sessions are placed again on their next request.
 
 ### Profiles
