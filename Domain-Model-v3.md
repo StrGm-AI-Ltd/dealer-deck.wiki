@@ -916,7 +916,7 @@ All of these are configuration:
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
 | `model_profile`, `profile_speed` | Profiles, and their measured speeds | D200 to D203, D249, D270, D272, D324, D331, D339, D387, D389 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D249, D270, D298, D313, D320 |
-| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
+| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328, D402 |
 | `lease_cap` | Lease caps, one per definition | D202 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
 
@@ -1082,6 +1082,8 @@ Each chapter shows its own tables, and chapter 1 how the chapters fit together. 
 | `Readiness` | LOADED, UNLOADED, ASLEEP |
 | `LeaseState` | WAITING_FOR_ROOM, LOADING, READY, ACTIVE, IDLE, RELEASED, EVICTED, ABANDONED, FAILED |
 | `ModelInstanceState` | PLANNED, STARTING, RUNNING, STOPPING, STOPPED |
+| `InstanceRole` | MAIN, HELPER |
+| `Engine` | LLAMA_CPP |
 | `SpeedCondition` | QUIET, BUSY |
 | `AuditAction` | CREATED, CHANGED, DISABLED, ENABLED, DELETED, PURGED |
 | `AlertKind` | WORKER_FAILED, SERVER_FAILED, PROVIDER_FAILED, OPENED_OUTSIDE, BUDGET_NEARLY_SPENT, AGENT_STOPPED, DAILY_LIMIT_NEARLY_SPENT, SIGN_IN_NEEDED |

@@ -662,7 +662,7 @@ All of these are configuration:
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
 | `model_profile`, `profile_speed` | Profiles, and their measured speeds | D200 to D203, D249, D270, D272, D324, D331, D339, D387, D389, D395 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D249, D270, D298, D313, D320 |
-| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
+| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328, D402 |
 | `lease_cap` | Lease caps, one per definition | D202 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
 
@@ -713,7 +713,7 @@ stateDiagram-v2
 
 1. If an instance of the model is running or starting, with no lease, DECK uses it: the one this session used last, whose cache may still hold its prompt, or else the one unused longest.
 2. Otherwise it starts another, on active workers that run the profile's engine, aren't being avoided after failures and have free memory. Only instances with a lease take up memory.
-3. It picks as few workers as possible; then ones already switched on; then those with the fewest models in use. A model too big for one is split across several, with slightly more memory in total, and runs slower.
+3. It picks as few workers as possible; then ones already switched on; then those with the fewest models in use. A model too big for one is split across several, with slightly more memory in total, and runs slower. Each part has a role: the MAIN part answers at the instance's address, and there's exactly one; each HELPER lends its worker's memory to it. DECK starts the helpers first and stops the main part first (D402).
 4. To make room, it stops instances without a lease, the one unused longest first.
 5. If there still isn't room, it ends as few as it can of the leases DEALER allows, in DEALER's order. If not even that makes room, it refuses.
 
@@ -829,6 +829,8 @@ Each chapter shows its own tables, and chapter 1 how the chapters fit together. 
 | `Readiness` | LOADED, UNLOADED, ASLEEP |
 | `LeaseState` | WAITING_FOR_ROOM, LOADING, READY, ACTIVE, IDLE, RELEASED, EVICTED, ABANDONED, FAILED |
 | `ModelInstanceState` | PLANNED, STARTING, RUNNING, STOPPING, STOPPED |
+| `InstanceRole` | MAIN, HELPER |
+| `Engine` | LLAMA_CPP |
 | `SpeedCondition` | QUIET, BUSY |
 | `AuditAction` | CREATED, CHANGED, DISABLED, ENABLED, DELETED, PURGED |
 | `AlertKind` | WORKER_FAILED, SERVER_FAILED, PROVIDER_FAILED, OPENED_OUTSIDE, BUDGET_NEARLY_SPENT, AGENT_STOPPED, DAILY_LIMIT_NEARLY_SPENT, SIGN_IN_NEEDED |

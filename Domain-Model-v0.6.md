@@ -416,9 +416,9 @@ All of these are configuration:
 |---|---|---|
 | `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306, D396 |
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
-| `model_profile` | Profiles | D200 to D203, D270, D387, D389, D395 |
-| `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D270, D298, D320 |
-| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
+| `model_profile` | Profiles | D200 to D203, D270, D387, D389, D395, D401 |
+| `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D270, D298, D320, D401 |
+| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328, D402 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
 
 ![Tables of chapter 9: Servers and profiles](images/dm-v0.6-9-deck.svg)
@@ -445,6 +445,7 @@ All of these are configuration:
 
 - A worker runs as many instances as its memory allows, of different models or the same one. Each serves one lease at a time, and answers only to a key that DECK reads from a file.
 - A split model's parts each get a share of the model's layers, which DECK plans. The inference engine's own memory fit places the layers, so a share that's slightly wrong can't run a board out of memory (D398).
+- Each part has a role. The MAIN part answers at the instance's address, and there's exactly one; each HELPER lends its worker's memory to it. DECK starts the helpers first and stops the main part first, so it can do both again from its own records after a restart (D402).
 - An instance goes on running, or starting, after its lease ends, and the next lease on its model uses it. DECK stops it when its room is needed, or when one of its workers is disabled. Its workers and their memory never change.
 - DECK records every instance before it starts it, with its workers, memory, address and last use, so it finds them again after a restart. When it starts, and regularly after that, it checks what each worker's program says is running, and stops any instance it doesn't know. The record is kept as long as a lease names it.
 
@@ -564,6 +565,8 @@ Each chapter shows its own tables, and chapter 1 how the chapters fit together. 
 | `Readiness` | LOADED, UNLOADED |
 | `LeaseState` | WAITING_FOR_ROOM, LOADING, READY, ACTIVE, IDLE, RELEASED, EVICTED, ABANDONED, FAILED |
 | `ModelInstanceState` | PLANNED, STARTING, RUNNING, STOPPING, STOPPED |
+| `InstanceRole` | MAIN, HELPER |
+| `Engine` | LLAMA_CPP |
 | `RefusalReason` | NOT_ALLOWED, NO_SUCH_MODEL, TOO_LARGE, WAITED_TOO_LONG |
 
 In the code, each id, name and bounded value has a type of its own. Their bounds are on this page where they matter, and otherwise set with the API definitions.

@@ -455,7 +455,7 @@ package "DECK" {
     wake_time : interval <<LOCAL, if its workers switch off>>
     max_concurrency : integer <<external; null for no limit>>
     * upstream_model_name : text <<never leaves DECK>>
-    engine : text <<LOCAL; never leaves DECK>>
+    engine : Engine <<LOCAL; never leaves DECK>>
     memory_bytes : bigint <<LOCAL, in total; DECK chooses the workers>>
     * failures : integer <<in a row>>
     avoid_until : timestamptz <<after several>>
@@ -488,7 +488,7 @@ package "DECK" {
 
   entity "worker_engine" as workerEngine {
     * worker_id : uuid <<PK, FK>>
-    * engine : text <<PK>>
+    * engine : Engine <<PK>>
     --
     key_ref : text <<the store's name, never the key>>
   }
@@ -508,6 +508,7 @@ package "DECK" {
     * model_instance_id : uuid <<PK, FK>>
     * worker_id : uuid <<PK, FK>>
     --
+    * role : InstanceRole <<MAIN answers at the instance's address; exactly one MAIN>>
     * memory_bytes : bigint <<DECK's split>>
   }
 

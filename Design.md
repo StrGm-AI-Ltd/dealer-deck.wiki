@@ -1550,6 +1550,8 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D398 | 2026-12-11 / 65 | A split model's share is DECK's plan, not a setting. The board program never gives llama.cpp a layer split (`--tensor-split`) or a layer count (`-ngl`), and refuses a model whose arguments do: either turns off llama.cpp's own memory fit, and running without it froze both BC-250s, which needed a power-cycle. llama.cpp's fit places the layers, leaving 1 GiB free on each device by default; the program records and reports the share as DECK sent it, and `/status` reports the real free memory. When a board must keep room for another model beside a split model's part, DECK will pass a margin per board (`--fit-target`), which keeps the fit on (dealer#197) (amends D270) *(the same day, from the review of dealer#198: a failed fit is only a warning, after which llama.cpp puts every layer on the GPU, so everything that turns it off is refused, however it's spelt: a layer count or split, tensor and MoE/FFN buffer overrides (`--n-cpu-moe`, `--cpu-moe`, `--n-cpu-ffn`), a split mode, and llama.cpp's `LLAMA_ARG_*` variables; and since a BC-250's CPU shares its memory, `/status` caps the GPU's free memory at what the system has available)* | **operator** (chose leaving the fit on over passing the split or margins now); the llama.cpp facts are from its source | §13.52 |
 | D399 | 2026-12-11 / 66 | Every Java package in StrGm AI's code starts with `com.strgmai`, the reverse of the company's domain, strgm-ai.com, as Java's naming convention asks; `ai.strgm` would be the reverse of a domain the company doesn't use. dealer-deck moved in dealer#198, with the Gradle group and the generated code's packages. The decisions above name packages as they were when they were made | **operator** (asked in the review of dealer#198, for the whole repository) | §13.53 |
 | D400 | 2026-12-11 / 67 | D396's exception, a LOCAL `deck-openai` with a provider and an address, lasts until the Mac has a way of its own to run models under DECK (dealer#205), not until the boards' LOCAL DECK server (#160): oMLX on the Mac keeps working meanwhile. #160 builds the LOCAL DECK server for the boards only, in three pull requests: the tables, their repositories and DECK's client of the worker; the server itself, with the check on the boards; and the worker's maximum context per model (amends D396) | **operator** (chose keeping the exception over dropping the oMLX setup or running the worker on the Mac) | §13.54 |
+| D401 | 2026-12-11 / 68 | An engine is an enum, `Engine` (LLAMA_CPP alone in v0.6), not free text: DECK can run models only on the engines its code drives (D398), so `worker_engine.engine` and `model_profile.engine` are checked against it. Each new engine, such as one for the Mac (dealer#205), needs a DECK migration as well as code (amends the model's `engine : text`) | **operator** (agreed to the review of dealer#206) | §13.55 |
+| D402 | 2026-12-11 / 68 | Each part of a split instance has a role, `InstanceRole` MAIN or HELPER, as the worker's program has: the MAIN part answers at the instance's address, and there's exactly one. DECK starts the helpers first and stops the main part first, so it can do both again from its own records after a restart (adds `model_instance_worker.role`) | **operator** (agreed to the review of dealer#206) | §13.55 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3701,6 +3703,18 @@ operator chose to keep D396's exception until the Mac has a way of its own (deal
 running the worker on the Mac (D400). #160 is cut into three pull requests.
 
 **Next:** dealer#160's first pull request.
+
+## 13.55 The review of the workers' tables (sixty-eighth round, 2026-12-11)
+
+An architect and engineer review of dealer#206, #160's first pull request, found that the PR claimed more than its
+database enforced and left traps for the server that follows: two invariants checked only when an instance is created,
+an address written without checking the instance's state, ids made outside the database, a client that let Spring's
+exceptions through, and no way out of PLANNED. All are fixed in the PR. It also found two gaps in the model itself. An
+engine is now an enum (D401), since DECK can drive only the engines its code knows. Each part of a split instance has a
+role (D402), since nothing recorded which worker runs the part that answers, and DECK needs that to start and stop a
+split model in the right order after a restart. A version and an `updated_at` on instances are parked (dealer issue).
+
+**Next:** dealer#206's fixes, then #160's second pull request, the LOCAL DECK server.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
