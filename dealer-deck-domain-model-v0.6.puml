@@ -188,8 +188,8 @@ package "DECK" {
     deck_server_id : uuid <<DEALER's id for this server, once registered>>
     catalogue_version : bigint <<DEALER's version it holds>>
     lease_list_version : bigint <<the newest it has seen>>
-    upstream_provider : text <<EXTERNAL, fixed>>
-    upstream_base_url : text <<EXTERNAL>>
+    upstream_provider : text <<EXTERNAL; LOCAL too until #160; fixed>>
+    upstream_base_url : text <<with the provider>>
   }
 
   entity "provider_account" as account {

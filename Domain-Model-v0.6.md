@@ -414,7 +414,7 @@ All of these are configuration:
 
 | Table | What it holds | Decisions |
 |---|---|---|
-| `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306 |
+| `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306, D396 |
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
 | `model_profile` | Profiles | D200 to D203, D270, D387, D389, D395 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D270, D298, D320 |
@@ -429,6 +429,7 @@ All of these are configuration:
 
 - Each runs next to the machines it controls, on the user's network: one for the boards, and one for Nebius. DEALER reaches both directly.
 - When DEALER connects, it checks the server's type against its own record, and every call names DEALER's id for the server, which the server checks. A server's type and provider never change.
+- Until the local DECK server is built ([#160](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/160)), a LOCAL server may also have a provider and its address: the OpenAI-compatible server in front of a model server on the operator's own machines, such as oMLX or the boards' llama.cpp, as in v0.5. #160 restores the rule that only the EXTERNAL server has them (D396).
 - An unreachable server gets no new requests; its sessions are placed again on their next request.
 
 ### Profiles
