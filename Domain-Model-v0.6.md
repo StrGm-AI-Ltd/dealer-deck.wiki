@@ -208,7 +208,7 @@ Confidential work must never reach Nebius. A request goes outside only if all th
 ### The catalogue
 
 - It's a tree with no depth limit and no cycles. Whether a definition is real or virtual is set at the top and inherited. Its parent and kind never change: to move a model, create a new definition.
-- Only a real model at the top has weights and capabilities, which its variants inherit and can't change. A profile may lack some of those capabilities ([chapter 9](#9-servers-workers-and-leases)). A virtual model's children narrow it.
+- Only a real model at the top has weights and capabilities, which its variants inherit and can't change. A profile may serve only some of those capabilities ([chapter 9](#9-servers-workers-and-leases)). A virtual model's children narrow it.
 - DEALER pushes the real definitions, whole, to every DECK server, whose profiles name only those. The server keeps a copy and never replaces it with an older one; if it holds an older one, DEALER pushes again. The catalogue's version rises each time DEALER starts, since only a migration changes it.
 - A disabled definition can't be asked for, nor anything below it, and the sessions using it end.
 
@@ -321,7 +321,7 @@ stateDiagram-v2
 | A profile **could** serve a request if | and it can serve it **now** if |
 |---|---|
 | the policy allows it ([chapter 3](#3-access)) | its server can be reached |
-| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools, none of which the profile lacks | its DECK limits have room |
+| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools, which the profile serves | its DECK limits have room |
 | its context window holds the prompt and the answer | |
 
 Those that can are the candidates, worked out again each time. If no profile ever could, DEALER refuses the request and says why. If none can now, it waits. While a server can't be reached, DEALER remembers its profiles.
@@ -416,7 +416,7 @@ All of these are configuration:
 |---|---|---|
 | `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306 |
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
-| `model_profile` | Profiles | D200 to D203, D270, D387, D389 |
+| `model_profile` | Profiles | D200 to D203, D270, D387, D389, D395 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D270, D298, D320 |
 | `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
@@ -434,8 +434,8 @@ All of these are configuration:
 ### Profiles
 
 - A profile links to the most specific definition its server knows. Its definition and context window never change: serving something else is a new profile.
-- DEALER sees its id, name, definition, context window, the capabilities it lacks, whether it needs several workers, prices, concurrency, readiness, loading time and free leases. The provider's own name for the model, the engine, memory and workers never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
-- A profile lists any capabilities of its model that it lacks, such as VISION when the model is served without its vision file. It counts as not having them, for requests and virtual models alike.
+- DEALER sees its id, name, definition, context window, the capabilities it serves, whether it needs several workers, prices, concurrency, readiness, loading time and free leases. The provider's own name for the model, the engine, memory and workers never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
+- A profile lists the capabilities of its model that it serves, so not VISION when the model runs without its vision file. A profile always lists them, and DEALER counts only those that both the profile and its model have, for requests and virtual models alike. A capability left out only keeps away the requests that need it.
 - On the LOCAL server, a profile says which engine it needs and how much memory in total, never which workers. DECK marks it as needing several workers when no active worker with that engine has enough memory by itself. A model too big for one worker, such as Qwen4-35B-A3B, is split across several, all with the same engine, with slightly more memory in total, and runs slower. On the EXTERNAL server, a profile has an optional maximum concurrency.
 - Readiness and free leases are worked out as the server runs. Free leases assume that only that profile is taken. DECK sends new ones whenever it grants or ends a lease. DEALER treats them as estimates, and DECK has the final say.
 - Disabling a profile or a worker ends its leases once their current answers finish.

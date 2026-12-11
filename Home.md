@@ -29,7 +29,7 @@ DECK's former repo is archived, and its issues moved here.
 - **Releases:** [v0.6](Domain-Model-v0.6), [v1.0](Domain-Model-v1.0), [v1.1](Domain-Model-v1.1), [v2](Domain-Model-v2) and
   [v3](Domain-Model-v3): for each release, the user stories it delivers and the part of the domain model it needs.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D394, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D395, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning

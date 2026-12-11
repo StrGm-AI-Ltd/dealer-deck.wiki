@@ -284,7 +284,7 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 ### The catalogue
 
 - It's a tree with no depth limit and no cycles. Whether a definition is real or virtual is set at the top and inherited. Its parent and kind never change: to move a model, create a new definition.
-- Only a real model at the top has weights, a size, an architecture and capabilities, which its variants inherit and can't change. A profile may lack some of those capabilities ([chapter 9](#9-servers-workers-and-leases)). A variant of an uncensored model is uncensored too. A virtual model's children narrow it by any criterion.
+- Only a real model at the top has weights, a size, an architecture and capabilities, which its variants inherit and can't change. A profile may serve only some of those capabilities ([chapter 9](#9-servers-workers-and-leases)). A variant of an uncensored model is uncensored too. A virtual model's children narrow it by any criterion.
 - DEALER pushes the real definitions, whole, to every DECK server, whose limits and lease caps name only those. The server keeps a copy and never replaces it with an older one. If a server holds a newer one, because DEALER was restored from a backup, DEALER moves past it; if it holds an older one, DEALER pushes again.
 - A disabled definition can't be asked for, nor anything below it, and the sessions using it end. Nothing new may name a deleted one; DECK keeps its tombstone while a profile, limit or lease cap names it.
 
@@ -523,7 +523,7 @@ stateDiagram-v2
 |---|---|
 | the client may use it ([chapter 3](#3-access)) | its server can be reached |
 | a branch could pay for it ([chapter 5](#5-budgets-and-usage)) | that branch has room, after holds |
-| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools, none of which the profile lacks | its DECK limits have room |
+| its model can serve the request ([chapter 4](#4-models)), and has the capabilities it uses, such as VISION for images or TOOL_CALLING for tools, which the profile serves | its DECK limits have room |
 | its context window holds the prompt and the answer | it isn't failing repeatedly, unless every other one is |
 
 Those that can are the candidates, worked out again each time. If no profile ever could, DEALER refuses the request and says why. If none can now, it waits: a short outage, or money that's only held, refuses nobody. While a server can't be reached, DEALER remembers its profiles. A waiting request whose login is revoked, or whose client loses access, is dropped.
@@ -660,7 +660,7 @@ All of these are configuration:
 |---|---|---|
 | `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306 |
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
-| `model_profile`, `profile_speed` | Profiles, and their measured speeds | D200 to D203, D249, D270, D272, D324, D331, D339, D387, D389 |
+| `model_profile`, `profile_speed` | Profiles, and their measured speeds | D200 to D203, D249, D270, D272, D324, D331, D339, D387, D389, D395 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D249, D270, D298, D313, D320 |
 | `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328 |
 | `lease_cap` | Lease caps, one per definition | D202 |
@@ -679,8 +679,8 @@ All of these are configuration:
 ### Profiles
 
 - A profile links to the most specific definition its server knows, so two servers serve the same model when their profiles link to the same definition. Its definition and context window never change: serving something else is a new profile.
-- DEALER sees its id, name, definition, context window, the capabilities it lacks, whether it needs several workers, speeds, prices, concurrency, readiness, loading time, free leases, lease reductions, ACE score, what a standard answer costs, and whether it keeps failing. The provider's own name for the model, the engine, memory, workers and power draw never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
-- A profile lists any capabilities of its model that it lacks, such as VISION when the model is served without its vision file. It counts as not having them, for requests and virtual models alike.
+- DEALER sees its id, name, definition, context window, the capabilities it serves, whether it needs several workers, speeds, prices, concurrency, readiness, loading time, free leases, lease reductions, ACE score, what a standard answer costs, and whether it keeps failing. The provider's own name for the model, the engine, memory, workers and power draw never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
+- A profile lists the capabilities of its model that it serves, so not VISION when the model runs without its vision file. A profile always lists them, and DEALER counts only those that both the profile and its model have, for requests and virtual models alike. A capability left out only keeps away the requests that need it.
 - On a LOCAL server, a profile says which engine it needs and how much memory in total, never which workers. DECK marks it as needing several workers when no active worker with that engine has enough memory by itself. A model that should have a worker to itself asks for all its memory. An EXTERNAL one has an optional maximum concurrency.
 - Readiness, free leases and lease reductions are worked out as the server runs. Each number assumes that only that profile is taken, and counts workers that are switched off. DECK sends new ones whenever it grants or ends a lease. DEALER treats them as estimates, and DECK has the final say.
 - Speeds are measured per number of workers; what hasn't been measured is unknown.

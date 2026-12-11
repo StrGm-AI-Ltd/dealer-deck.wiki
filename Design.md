@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-10.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-11.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1538,12 +1538,13 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D386 | 2026-12-09 / 60 | `dealer-ui` and `/metrics/state` are retired when DEALER's new queue replaces v0.5's scheduler (C7). Until v1.0's website there's no live view. Every response's headers say which model answered, and whether it ran inside or outside, in every release (C16) | **analysis (accepted)** | §13.47 |
 | D387 | 2026-12-09 / 60 | DECK marks a profile that needs several workers: one that needs more memory than any single active worker with its engine has (C9). DEALER collects workers only for those, since it can't see workers itself (amends D367) | **analysis (accepted)** | §13.47 |
 | D388 | 2026-12-09 / 60 | v0.6 keeps D323's order: an idle conversation's board isn't handed over before a request goes to a paid provider (C12). The conversation that lost it would probably have to be processed again from the start | **operator** (kept their earlier choice) | §13.47 |
-| D389 | 2026-12-09 / 60 | A profile lists any of its model's capabilities that it lacks, such as VISION when the model is served without its vision file (C15). It counts as not having them, for requests and virtual models alike. Otherwise DEALER would send images to a server that can't read them (amends D197) | **analysis (accepted)** | §13.47 |
+| D389 | 2026-12-09 / 60 | A profile lists any of its model's capabilities that it lacks, such as VISION when the model is served without its vision file (C15). It counts as not having them, for requests and virtual models alike. Otherwise DEALER would send images to a server that can't read them (amends D197) *(round 63: it lists the ones it serves instead, D395)* | **analysis (accepted)** | §13.47 |
 | D390 | 2026-12-09 / 60 | v0.6's other corrections. Its migrations give what they create fixed ids, and a DECK server's also load a copy of the catalogue and DEALER's id for the server, which its profiles need before DEALER first connects (C2). An idle lease on another profile can be ended once its minimum time has passed, or after 30 idle seconds if it has served only one request (C8). Virtual models are chosen only by capabilities and context window, as D382 says (C21). The boards' inference servers need a key (C27). Where v0.6's page differs from the main one, it decides for v0.6 (C13). The session idle time is 24 hours by default, in every release (C26; amends D274, D378, D383) | **analysis (accepted)** | §13.47 |
 | D391 | 2026-12-09 / 61 | The rest is planned one milestone at a time, to get working software quickly without a rewrite later. Stories beyond the next milestone stay at one line; risky assumptions are tested first; the next milestone is modelled in detail, in two days at most and with one review; only decisions that are hard to undo are checked against later milestones. A model change updates the main page and the current release's page only (amends D378) | **operator** (the process); the experiments, the hard-to-undo decisions and the time limit are **analysis (accepted)** | §13.48 |
 | D392 | 2026-12-09 / 61 | v0.6 is the five steps that let the operator run coding agents on their own boards, with v0.5's queue (dealer#153, #158, #159, #160 and #171). The other steps become v0.7, split further once v0.6 is in use (amends D382, D385) | **analysis (accepted)** | §13.48 |
 | D393 | 2026-12-09 / 61 | Every milestone from v1.0 on has a security review, which gates its release: the threat model updated for what the milestone adds, access, confidential work, secrets, dependencies, infrastructure, and an attempt to break in; a report on the wiki, an issue per finding, and no critical or high finding open (dealer#180 for v1.0, #181 v1.1, #182 v2, #183 v3). A milestone created later gets one too *(the same day: v0.8 too, a lighter review before the pilot, dealer#184, with no outside penetration test)* | **operator** (the reviews); the scope and the release gate are **analysis (accepted)** | §13.48 |
 | D394 | 2026-12-10 / 62 | People and agents are named differently. An agent has a name, unique among its owner's agents, and agents without an owner share one set. A user has a display name instead: their full name as one field, exactly as the identity provider gives it, never split into first and last names, and not unique, so two people can share one. A user is identified by their email. The UI shows the display name, and adds the email where two people need telling apart. This replaces a name unique across users, which left the second John Smith with his email appended (amends D173, D245). It doesn't affect v0.6, which has one user and no sign-in; the v1.0 page follows when v1.0 is planned (D391) | **operator** (raised that one field for a person's name would cause problems in the UI); the split is **analysis (accepted)** | §13.49 |
+| D395 | 2026-12-11 / 63 | A profile lists the capabilities of its model that it serves, with no default, instead of the ones it lacks. DEALER counts only the capabilities that both the profile and its model have, so a profile still can't claim more than its model can do. A capability the operator leaves out then only keeps away the requests that need it, where a lack the operator forgot sent them to a server that refuses them: llama.cpp's server refuses images without the model's vision file, and tools without `--jinja`. It fails closed, as virtual models do (D197). Changed in dealer#190, before any deployment has inserted profiles (amends D389) | **operator** (asked, reviewing dealer#190, why a profile lists what it lacks rather than what it has); the change is **analysis (accepted)** | §13.50 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3633,6 +3634,19 @@ get a display name that needn't be unique, with their email as their identifier 
 names later would also mean changing the anonymised names kept for erased people's usage records. The repository's secret scanning, push protection and Dependabot alerts were turned on the same day.
 
 **Next:** step 1 (dealer#153).
+
+## 13.50 What a profile serves (sixty-third round, 2026-12-11)
+
+Reviewing dealer#190, the operator asked why a profile lists the capabilities it lacks rather than the ones it has. D389 chose
+"lacks" because the catalogue owns a model's capabilities, and the way a server runs a model can only take one away. But
+it failed open: if the operator forgot a lack, DEALER would send requests to a server that refuses them. llama.cpp's server
+answers "image input is not supported" without the model's vision file, and "tools param requires --jinja flag" for tools
+(both read in its source on 2026-12-11). Now a profile lists the capabilities it serves, with no default, and DEALER counts
+only those that both the profile and its model have (D395). A capability left out costs capacity, but no request fails. It
+was changed in dealer#190 because that was cheapest: once deployments have inserted profiles, a new column needs a default for
+them, and neither all four capabilities (fails open) nor none (tool calls reach no profile) works.
+
+**Next:** dealer#190's review.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 

@@ -498,7 +498,7 @@ package "DECK" {
     * name : text <<unique on the server>>
     * model_definition_id : uuid <<FK copy, fixed>>
     * context_window : integer <<fixed>>
-    * lacking_capabilities : Capability[] <<its model's, but not this profile's>>
+    * capabilities : Capability[] <<those of its model's that it serves; no default>>
     loading_time : interval <<null without a load step>>
     wake_time : interval <<LOCAL, if its workers switch off>>
     max_concurrency : integer <<external; null for no limit>>
