@@ -215,7 +215,7 @@ Confidential work must never reach Nebius. A request goes outside only if all th
 ### Which models can serve a request
 
 - A request may name any definition. Any profile of it, or of anything below it, can serve it, but never a sibling's or its parent's.
-- A virtual model has two criteria, both optional: the capabilities a model must have, and a minimum context window. What it doesn't set, any model meets.
+- A virtual model has two criteria in v0.6, both optional: the capabilities a model must have, and a minimum context window. What it doesn't set, any model meets. v1.0 adds an architecture, a size, quantisation and a cost per answer, and v1.1 an ACE score ([D339](Design), [#191](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/191)).
 
 ## 5. Usage
 
