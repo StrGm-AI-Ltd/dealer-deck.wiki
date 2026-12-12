@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-11.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-12.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1552,6 +1552,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D400 | 2026-12-11 / 67 | D396's exception, a LOCAL `deck-openai` with a provider and an address, lasts until the Mac has a way of its own to run models under DECK (dealer#205), not until the boards' LOCAL DECK server (#160): oMLX on the Mac keeps working meanwhile. #160 builds the LOCAL DECK server for the boards only, in three pull requests: the tables, their repositories and DECK's client of the worker; the server itself, with the check on the boards; and the worker's maximum context per model (amends D396) | **operator** (chose keeping the exception over dropping the oMLX setup or running the worker on the Mac) | §13.54 |
 | D401 | 2026-12-11 / 68 | An engine is an enum, `Engine` (LLAMA_CPP alone in v0.6), not free text: DECK can run models only on the engines its code drives (D398), so `worker_engine.engine` and `model_profile.engine` are checked against it. Each new engine, such as one for the Mac (dealer#205), needs a DECK migration as well as code (amends the model's `engine : text`) | **operator** (agreed to the review of dealer#206) | §13.55 |
 | D402 | 2026-12-11 / 68 | Each part of a split instance has a role, `InstanceRole` MAIN or HELPER, as the worker's program has: the MAIN part answers at the instance's address, and there's exactly one. DECK starts the helpers first and stops the main part first, so it can do both again from its own records after a restart (adds `model_instance_worker.role`) | **operator** (agreed to the review of dealer#206) | §13.55 |
+| D403 | 2026-12-12 / 69 | On the LOCAL server, a profile's `upstream_model_name`, the provider's own name for the model, is the name its workers' configuration gives the model, which DECK sends a worker to start an inference server (`InferenceServerStartRequest.model`). No column of its own: the worker is the program that serves the model (clarifies D200, D387) | **operator** (chose it over a `worker_model_name` column) | §13.56 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3715,6 +3716,16 @@ role (D402), since nothing recorded which worker runs the part that answers, and
 split model in the right order after a restart. A version and an `updated_at` on instances are parked (dealer issue).
 
 **Next:** dealer#206's fixes, then #160's second pull request, the LOCAL DECK server.
+
+## 13.56 The LOCAL DECK server's second part (sixty-ninth round, 2026-12-12)
+
+With dealer#206 merged, planning #160's second part settled two things. The part is cut into two pull requests: first the
+server that runs models on the boards (placement on the first board with room, starting and stopping through the
+workers, leases from LOADING to READY, and reconciling with the boards at startup and on a timer), then chats through
+DEALER, the end-to-end tests and the check on the boards. And a LOCAL profile's `upstream_model_name` holds its workers'
+name for the model (D403), since nothing else in the model could.
+
+**Next:** dealer#160's part 2a.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 

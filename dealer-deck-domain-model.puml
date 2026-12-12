@@ -502,7 +502,7 @@ package "DECK" {
     loading_time : interval <<null without a load step>>
     wake_time : interval <<LOCAL, if its workers switch off>>
     max_concurrency : integer <<external; null for no limit>>
-    * upstream_model_name : text <<never leaves DECK>>
+    * upstream_model_name : text <<never leaves DECK; on LOCAL, the workers' name for the model>>
     engine : Engine <<LOCAL; never leaves DECK>>
     memory_bytes : bigint <<LOCAL, in total; DECK chooses the workers>>
     * failures : integer <<in a row>>

@@ -252,7 +252,7 @@ package "DECK" {
     * capabilities : Capability[] <<those of its model's that it serves; no default>>
     loading_time : interval <<null without a load step>>
     max_concurrency : integer <<external; LOCAL too until #160; null for no limit>>
-    * upstream_model_name : text <<never leaves DECK>>
+    * upstream_model_name : text <<never leaves DECK; on LOCAL, the workers' name for the model>>
     engine : Engine <<LOCAL; never leaves DECK>>
     memory_bytes : bigint <<LOCAL, in total; DECK chooses the workers, one or several>>
     * state : ACTIVE | DISABLED
