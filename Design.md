@@ -3727,6 +3727,18 @@ name for the model (D403), since nothing else in the model could.
 
 **Next:** dealer#160's part 2a.
 
+## 13.57 Stories linked to their backlog, and an acceptance test for each (2026-12-12)
+
+A new rule of the code conventions: every user story is linked, both ways, to the backlog items that deliver it, and has
+an acceptance test in Gherkin, run by Cucumber, written when the story's release is built, at the lowest level that still
+shows it, so 183 stories don't become 183 end-to-end tests. dealer#151's stories now name their delivering issues and their
+acceptance-test issue (one per story, dealer#215 to #398, by the operator's choice, each in its story's release); 71
+delivering issues name their stories. 92 of the 183 stories have no delivering item yet, which shows what isn't planned.
+The links were made from each issue's title and scope, for the operator to correct. Cucumber starts with #160's part 2b
+(dealer#315 is part 2a).
+
+**Next:** dealer#315's review, then #160's part 2b.
+
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
 Decided (D71). It applies to the hackathon pitch, the repo descriptions and the READMEs:
