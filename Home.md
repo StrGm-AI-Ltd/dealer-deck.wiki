@@ -29,7 +29,7 @@ DECK's former repo is archived, and its issues moved here.
 - **Releases:** [v0.6](Domain-Model-v0.6), [v1.0](Domain-Model-v1.0), [v1.1](Domain-Model-v1.1), [v2](Domain-Model-v2) and
   [v3](Domain-Model-v3): for each release, the user stories it delivers and the part of the domain model it needs.
 - **[Design](Design):** the full design document. It covers the architecture, the decision record
-  (D1–D403, with reasoning), prior art and how this design differs, the release plan, and a
+  (D1–D404, with reasoning), prior art and how this design differs, the release plan, and a
   design-review summary.
 
 ## Planning
@@ -123,6 +123,9 @@ topic, a little over half as long. A sixth review then settled what those rounds
 Each release now has a page of its own, and the model's diagrams show one topic at a time (Design §13.45).
 Two smaller releases come first (Design §13.46 and §13.47): v0.6, for the author alone on two BC-250 boards and Nebius, and v0.8, for a
 few colleagues. Next, the code is refactored to match the model, one step per commit.
+
+v0.6's work has begun (Design §13.52–§13.58): the program that runs inference servers on each board, and the LOCAL DECK
+server that places leases' models on the boards and keeps its records in line with them, are merged.
 
 ## Related
 - [ACE: Agentic Coding Evaluation](https://github.com/StrGm-AI-Ltd/agentic-coding-evaluation): the
