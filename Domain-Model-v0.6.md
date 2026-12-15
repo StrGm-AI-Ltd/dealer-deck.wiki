@@ -409,6 +409,7 @@ All of these are configuration:
 | **Readiness** | Whether a profile is LOADED or UNLOADED. |
 | **Free leases** | How many leases of a profile the server could grant now. |
 | **Heartbeat** | DEALER's regular signal to each DECK server, listing every lease it has there. |
+| **Upstream server** | The server behind DECK that answers a chat: the EXTERNAL server's provider, or a model instance's inference server on a board. DECK reaches each through an adapter for the API it speaks (D405). |
 
 ### Tables
 
@@ -431,6 +432,7 @@ All of these are configuration:
 - When DEALER connects, it checks the server's type against its own record, and every call names DEALER's id for the server, which the server checks. A server's type and provider never change.
 - Until the Mac has a way of its own to run models under DECK ([#205](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/205), D400), a LOCAL server may also have a provider and its address: the OpenAI-compatible server in front of a model server on the operator's own machines, such as oMLX or the boards' llama.cpp, as in v0.5. Its profiles then have a maximum concurrency too: how many requests the model server takes at once. #205 restores the rule that only the EXTERNAL server has them (D396, D400).
 - An unreachable server gets no new requests; its sessions are placed again on their next request.
+- A chat's answer is cut off when it sends nothing for its idle timeout, or runs past its cap. DECK's limits towards the upstream server are shorter than DEALER's towards DECK, so DECK reports a failure behind it first, and DEALER waits for a lease to be ready at least as long as a load may take on the LOCAL server (D406).
 
 ### Profiles
 
@@ -439,7 +441,7 @@ All of these are configuration:
 - A profile lists the capabilities of its model that it serves, so not VISION when the model runs without its vision file. A profile always lists them, and DEALER counts only those that both the profile and its model have, for requests and virtual models alike. A capability left out only keeps away the requests that need it.
 - On the LOCAL server, a profile says which engine it needs and how much memory in total, never which workers, and its provider's own name for the model is the name its workers' configuration gives it (D403). DECK marks it as needing several workers when no active worker with that engine has enough memory by itself. A model too big for one worker, such as Qwen4-35B-A3B, is split across several, all with the same engine, with slightly more memory in total, and runs slower. On the EXTERNAL server, a profile has an optional maximum concurrency.
 - Readiness and free leases are worked out as the server runs. Free leases assume that only that profile is taken. DECK sends new ones whenever it grants or ends a lease. DEALER treats them as estimates, and DECK has the final say.
-- Disabling a profile or a worker ends its leases once their current answers finish.
+- Disabling a profile or a worker ends its leases once their current answers finish. v0.6 ends them at once, which cuts the answers under way: letting them finish is [#424](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/424) (v0.7). In v0.6 a worker is disabled by a deployment migration, applied when DECK restarts, which ends every answer anyway.
 
 ### Workers and model instances
 
