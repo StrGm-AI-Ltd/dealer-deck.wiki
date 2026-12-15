@@ -417,9 +417,9 @@ All of these are configuration:
 |---|---|---|
 | `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306, D396 |
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
-| `model_profile` | Profiles | D200 to D203, D270, D387, D389, D395, D401 |
+| `model_profile` | Profiles | D200 to D203, D270, D387, D389, D395, D401, D407, D409 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D270, D298, D320, D401 |
-| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328, D402 |
+| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328, D402, D408, D409 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
 
 ![Tables of chapter 9: Servers and profiles](images/dm-v0.6-9-deck.svg)
@@ -437,9 +437,9 @@ All of these are configuration:
 ### Profiles
 
 - A profile links to the most specific definition its server knows. Its definition and context window never change: serving something else is a new profile.
-- DEALER sees its id, name, definition, context window, the capabilities it serves, whether it needs several workers, prices, concurrency, readiness, loading time and free leases. The provider's own name for the model, the engine, memory and workers never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
+- DEALER sees its id, name, definition, context window, the capabilities it serves, whether it needs several workers, prices, concurrency, readiness, loading time and free leases. Whether it needs several workers and its free leases reach DEALER in v0.7, whose queue and making room use them ([#433](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/433), D407). The provider's own name for the model, the engine, memory and workers never leave DECK. DEALER keeps no copy, only a cache of a few seconds.
 - A profile lists the capabilities of its model that it serves, so not VISION when the model runs without its vision file. A profile always lists them, and DEALER counts only those that both the profile and its model have, for requests and virtual models alike. A capability left out only keeps away the requests that need it.
-- On the LOCAL server, a profile says which engine it needs and how much memory in total, never which workers, and its provider's own name for the model is the name its workers' configuration gives it (D403). DECK marks it as needing several workers when no active worker with that engine has enough memory by itself. A model too big for one worker, such as Qwen4-35B-A3B, is split across several, all with the same engine, with slightly more memory in total, and runs slower. On the EXTERNAL server, a profile has an optional maximum concurrency.
+- On the LOCAL server, a profile says which engine it needs and how much memory in total, never which workers, and its provider's own name for the model is the name its workers' configuration gives it (D403). DECK marks it as needing several workers when no active worker with that engine has enough memory by itself. A model too big for one worker, such as Qwen4-35B-A3B, is split across the fewest that can hold it, all with the same engine, and runs slower. It takes an overhead for each worker past the first, 1 GiB by default until the boards measure it. Its memory is spread in proportion to the workers' free memory, each part's share of the layers follows the memory it gets, and the MAIN part goes on the worker with the most free memory (D409). On the EXTERNAL server, a profile has an optional maximum concurrency.
 - Readiness and free leases are worked out as the server runs. Free leases assume that only that profile is taken. DECK sends new ones whenever it grants or ends a lease. DEALER treats them as estimates, and DECK has the final say.
 - Disabling a profile or a worker ends its leases once their current answers finish. v0.6 ends them at once, which cuts the answers under way: letting them finish is [#424](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/424) (v0.7). In v0.6 a worker is disabled by a deployment migration, applied when DECK restarts, which ends every answer anyway.
 
@@ -469,7 +469,7 @@ stateDiagram-v2
 
 1. If an instance of the model is running or starting, with no lease, DECK uses it: the one this session used last, whose cache may still hold its prompt, or else the one unused longest.
 2. Otherwise it starts another, on active workers that run the profile's engine and have free memory. Only instances with a lease take up memory.
-3. It picks as few workers as possible, then those with the fewest models in use.
+3. It picks as few workers as possible, then those with the fewest models in use. Before it starts a part on a worker, it checks the worker's real free memory as well as its own records: the engine's memory fit, not DECK's plan, places a split model's layers, so a board can be fuller than the records say (D408). Each instance's real memory comes in v0.7 ([#434](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/434)).
 4. To make room, it stops instances without a lease, the one unused longest first.
 5. If there still isn't room, it ends as few as it can of the leases DEALER allows, in DEALER's order. If not even that makes room, it refuses.
 
