@@ -1560,6 +1560,8 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D408 | 2026-12-15 / 73 | Before DECK starts any part of a model instance on a worker, it reads the worker's real free memory (its program's `/status`), and the part must fit there as well as in DECK's plan; a worker without that much really free isn't used for it that time. llama.cpp's own memory fit, not DECK's plan, decides how much of a split model lands on each board (D398), so a board can be fuller than DECK's records say. Each instance's real memory, reported by the worker and counted in place of the plan, is dealer#434 (v0.7) (refines D398) | **operator** (chose the check over per-instance reports now, or the plan alone) | §13.61 |
 | D409 | 2026-12-15 / 73 | A model too big for one worker goes on the fewest active workers with its engine whose free memory covers its memory plus an overhead for each worker past the first: configuration, 1 GiB by default, an estimate to measure on the boards. Its memory is spread over them in proportion to their free memory, and each part's planned share of the layers is in proportion to the memory it gets. The MAIN part goes on the worker with the most free memory (details D270's "slightly more memory in total, and DECK decides how much goes on each") | **operator** (chose an overhead per extra board over a percentage, or equal shares) | §13.61 |
 | D410 | 2026-12-15 / 73 | #171 is built in two pull requests, as #160 was (D400): first the placement rules on one worker (a free instance the session used last before the one unused longest; a new instance on the worker with the fewest model instances; D408's check), then splits (helpers started first and the MAIN part stopped first, reconciliation that knows each part's role, making room across workers, and a split's workers all running the profile's engine). The session that used an instance last is kept in memory, since leases don't outlive the server (#103). Then the check on the boards | **operator** | §13.61 |
+| D411 | 2026-12-15 / 74 | How D408's check works. A worker takes one start at a time: a start there waits until the one under way has run or failed, then reads the worker's real free memory afresh and checks its own part against that reading, crediting what the idle instances it stops will free, and again after stopping them. A worker that doesn't give a reading takes no start (fail closed: a failed fit can freeze a BC-250, D398), and one whose reading falls short isn't used for that lease, which goes to another worker; it fails only when none is left. Placement counts each worker's last reading less what's planned or starting there, conservatively, until each instance's real memory (dealer#434); a worker with no reading gets no placement (refines D408) | **operator** (chose one start at a time over counting only planned instances, and failing closed, after the reviews of dealer#435) | §13.62 |
+| D412 | 2026-12-15 / 74 | D270's spreading stays: among workers with room, a new instance goes on the one with the fewest model instances, so two active models rarely share a board's GPU, although spreading can leave no single worker with room for a larger model where packing would have. Idle instances are stopped to make room as before; leased ones block until DECK ends leases to make room (dealer#172) (keeps D270) | **operator** (chose spreading over best-fit packing, after the architect review raised fragmentation) | §13.62 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3814,6 +3816,20 @@ refuses one keeps that profile off it; the first reconciliation runs before the 
 that its settings are LOCAL.
 
 **Next:** #171's first pull request.
+
+## 13.62 The reviews of #171's first part (seventy-fourth round, 2026-12-15)
+
+Two agent reviews of dealer#435 asked for changes: one as an architect and an engineer, one in the operator's own
+review style. Both found that a worker reporting no free memory, which a full board legitimately does, would have
+broken reconciliation and killed instances that had just loaded, since free memory was typed as an always-positive
+amount. Both found that D408's check counted a loading instance twice, once in the worker's reading and again in full
+from DECK's plan, so a second lease on a board while the first loaded could fail. The operator chose one start at a time
+per worker, each checked against a fresh reading, and failing closed when a worker gives none (D411); a worker whose
+reading falls short is skipped for that lease rather than failing it, as D408 says. The architect review asked whether
+spreading instances (D270) costs too much by fragmenting memory; the operator kept it (D412). SM10's acceptance test
+starts with this part.
+
+**Next:** the reviews' fixes in dealer#435, then #171's second part.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 

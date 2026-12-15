@@ -419,7 +419,7 @@ All of these are configuration:
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
 | `model_profile` | Profiles | D200 to D203, D270, D387, D389, D395, D401, D407, D409 |
 | `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D270, D298, D320, D401 |
-| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328, D402, D408, D409 |
+| `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328, D402, D408, D409, D411, D412 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
 
 ![Tables of chapter 9: Servers and profiles](images/dm-v0.6-9-deck.svg)
@@ -469,7 +469,7 @@ stateDiagram-v2
 
 1. If an instance of the model is running or starting, with no lease, DECK uses it: the one this session used last, whose cache may still hold its prompt, or else the one unused longest.
 2. Otherwise it starts another, on active workers that run the profile's engine and have free memory. Only instances with a lease take up memory.
-3. It picks as few workers as possible, then those with the fewest models in use. Before it starts a part on a worker, it checks the worker's real free memory as well as its own records: the engine's memory fit, not DECK's plan, places a split model's layers, so a board can be fuller than the records say (D408). Each instance's real memory comes in v0.7 ([#434](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/434)).
+3. It picks as few workers as possible, a worker with room before one where room must be made, then those with the fewest model instances, and then the most free memory: spreading them means two active models rarely share a board's GPU (D412). A worker's free memory is the least of DECK's plan and the worker's last reading of its real free memory, less what's planned or starting there; a worker with no reading gets nothing. A worker takes one start at a time, and each start checks its part against a fresh reading of the worker's real free memory: the engine's memory fit, not DECK's plan, places a split model's layers, so a board can be fuller than the records say (D408). A worker that falls short, or gives no reading, isn't used for that lease, which goes to another worker (D411). Each instance's real memory comes in v0.7 ([#434](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/434)).
 4. To make room, it stops instances without a lease, the one unused longest first.
 5. If there still isn't room, it ends as few as it can of the leases DEALER allows, in DEALER's order. If not even that makes room, it refuses.
 
