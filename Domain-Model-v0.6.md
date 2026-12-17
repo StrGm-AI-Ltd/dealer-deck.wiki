@@ -465,9 +465,17 @@ stateDiagram-v2
   STOPPED --> [*] : no lease names it any more
 ```
 
+### What changes together
+
+A DECK server's workers, model instances and leases form one whole. A lease's grant, the room made for it and the instance it takes change together, in one step, and so do a failed start, its lease and its memory. These rules always hold:
+- A session has at most one live lease on a profile.
+- A model instance serves one lease at a time.
+- A worker's live leases never need more memory than it has.
+- A lease's instance is fixed once that instance's plan is recorded.
+
 ### Choosing workers for a lease
 
-1. If an instance of the model is running or starting, with no lease, DECK uses it: the one this session used last, whose cache may still hold its prompt, or else the one unused longest.
+1. If an instance of the model is running or starting, with no lease, DECK uses it: the one this session used last, whose cache may still hold its prompt; or else a running one before one still starting, then the one unused longest (D270).
 2. Otherwise it starts another, on active workers that run the profile's engine and have free memory. Only instances with a lease take up memory.
 3. It picks as few workers as possible, a worker with room before one where room must be made, then those with the fewest model instances, and then the most free memory: spreading them means two active models rarely share a board's GPU (D412). A worker's free memory is the least of DECK's plan and the worker's last reading of its real free memory, less what's planned or starting there; a worker with no reading gets nothing. A worker takes one start at a time, and each start checks its part against a fresh reading of the worker's real free memory: the engine's memory fit, not DECK's plan, places a split model's layers, so a board can be fuller than the records say (D408). A worker that falls short, or gives no reading, isn't used for that lease, which goes to another worker (D411). Each instance's real memory comes in v0.7 ([#434](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/434)).
 4. To make room, it stops instances without a lease, the one unused longest first.
@@ -497,7 +505,7 @@ stateDiagram-v2
 
 DECK stores every state but ACTIVE and IDLE, which it works out.
 
-- A lease's profile, provider account and instance never change. Only a handover changes its session, in one step, while nothing is running.
+- A lease's profile and provider account never change, and nor does its instance once the instance's plan is recorded: until then, a worker that turns out to lack the room passes the lease to another (D411). Only a handover changes its session, in one step, while nothing is running.
 - DEALER makes its id, so acquiring with the same id again returns the same lease. A session has at most one live lease on a profile: a new id replaces it if nothing is running, and otherwise gets `409`. Every call names the session it expects.
 - Making room and granting are one step. The new lease waits for its room, and starts loading once the leases that end for it have finished their answers. If its request is cancelled, DECK releases it and keeps those that haven't ended yet.
 - An ending lease keeps its memory until it ends, and only the lease it's ending for may count on it, so a worker's live leases never need more memory than it has. On the same model, the new lease takes over the ending one's instance, so nothing is reloaded.

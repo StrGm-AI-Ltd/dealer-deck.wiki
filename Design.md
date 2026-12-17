@@ -1566,6 +1566,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D414 | 2026-12-17 / 76 | Before #171's splits, the LOCAL server's instance lifecycle (start, wait, stop, fail) and its reconciliation move out of `LocalServer` into classes of their own, and its implicit busy flag, which three workflows share, becomes an explicit operation naming the work under way (dealer#418, brought forward from v0.7 into v0.6): the splits multiply exactly that code | **operator** (chose the extraction first, in a pull request of its own) | §13.64 |
 | D415 | 2026-12-17 / 76 | A split instance's start takes the turn (D411) of every worker it goes on, always in the same order (by worker id), so two starts can't deadlock. It then reads each worker's real free memory afresh, checks each part against its worker's reading, starts the helpers, then the MAIN part, and holds every turn until the MAIN part runs: the MAIN part's load is what fills the helpers' boards, so another start there must wait for the whole load (refines D411) | **operator** (chose all the boards' turns, held until the main part runs, over each part in its own board's turn) | §13.64 |
 | D416 | 2026-12-17 / 76 | A split instance needs all its parts. When one fails to start, or reconciliation finds one gone while others run, the whole instance ends: DECK stops the parts left, the MAIN part first (D402), records the instance's end, and its lease is evicted, as a failed instance on one board is, until dealer#175's failed state. The next lease starts a fresh instance; no part is restarted on its own | **operator** (chose ending the whole instance over restarting the lost part) | §13.64 |
+| D417 | 2026-12-17 / 77 | One lock per DECK server guards its leases, workers and instances, since a grant changes them together. The lease store and the LOCAL server's capacity each take it in their own methods, and only they can reach the state it guards, so no caller can forget it. A grant is one step under the lock: the lease store calls the server's grant, which chooses the worker and records the lease, so no other request can change the room in between. The worker-choice rules run on an immutable copy of the workers and instances, taken under the lock, and need no lock themselves (dealer#441) | **operator** (asked for the capacity to guard itself, and for the whole change in dealer#441) | §13.65 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3865,6 +3866,25 @@ Meanwhile, dealer#438 made every module check the hexagonal architecture (D413),
 test that assumed which of two starts takes a board's turn first (dealer#439, fixed in it).
 
 **Next:** dealer#418's extraction, then #171's second pull request.
+
+## 13.65 What changes together, and one lock for it (seventy-seventh round, 2026-12-17)
+
+The architect and engineer review of dealer#441 found two gaps in the domain model's chapter 9, and one sentence the
+code already contradicted. The operator approved three changes to the wiki's Domain-Model-v0.6:
+- **What changes together,** a new subsection: a DECK server's workers, model instances and leases form one whole (an
+  aggregate), and four rules always hold: a session has at most one live lease on a profile; a model instance serves one
+  lease at a time; a worker's live leases never need more memory than it has; a lease's instance is fixed once its plan
+  is recorded. The review's fifth rule, one operation at a time per instance, stays out: it describes the code, not the
+  domain.
+- **A lease's instance** can change until the instance's plan is recorded: a worker found short of memory at the start
+  passes the lease to another (D411). The model had said it never changes.
+- **Choosing a free instance:** a running one before one still starting, then the one unused longest, as the code
+  already chose (D270).
+
+D417 records how the code keeps those rules: one lock per server, taken by the lease store and the capacity in their own
+methods, a grant as one step, and the worker-choice rules on an immutable copy.
+
+**Next:** dealer#443 (the race between a wait for a start and reconciliation), then #171's second pull request.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
