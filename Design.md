@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-15.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-17.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1562,6 +1562,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D410 | 2026-12-15 / 73 | #171 is built in two pull requests, as #160 was (D400): first the placement rules on one worker (a free instance the session used last before the one unused longest; a new instance on the worker with the fewest model instances; D408's check), then splits (helpers started first and the MAIN part stopped first, reconciliation that knows each part's role, making room across workers, and a split's workers all running the profile's engine). The session that used an instance last is kept in memory, since leases don't outlive the server (#103). Then the check on the boards | **operator** | §13.61 |
 | D411 | 2026-12-15 / 74 | How D408's check works. A worker takes one start at a time: a start there waits until the one under way has run or failed, then reads the worker's real free memory afresh and checks its own part against that reading, crediting what the idle instances it stops will free, and again after stopping them. A worker that doesn't give a reading takes no start (fail closed: a failed fit can freeze a BC-250, D398), and one whose reading falls short isn't used for that lease, which goes to another worker; it fails only when none is left. Placement counts each worker's last reading less what's planned or starting there, conservatively, until each instance's real memory (dealer#434); a worker with no reading gets no placement (refines D408) | **operator** (chose one start at a time over counting only planned instances, and failing closed, after the reviews of dealer#435) | §13.62 |
 | D412 | 2026-12-15 / 74 | D270's spreading stays: among workers with room, a new instance goes on the one with the fewest model instances, so two active models rarely share a board's GPU, although spreading can leave no single worker with room for a larger model where packing would have. Idle instances are stopped to make room as before; leased ones block until DECK ends leases to make room (dealer#172) (keeps D270) | **operator** (chose spreading over best-fit packing, after the architect review raised fragmentation) | §13.62 |
+| D413 | 2026-12-17 / 75 | Every module follows hexagonal architecture, checked by shared ArchUnit rules in a module of their own (`architecture-rules`): dependencies point inwards, the domain model is plain Java, generated API code stays at the edges, no package cycles, no infrastructure in the core, jOOQ only in repositories and a vendor's API only in clients (the code conventions' §15.26). Repositories become driven adapters: they implement ports in the core's `service` package, a port's types live in `model`, and services no longer use the `repository` package (refines D168). The violations already known are frozen against dealer#425 (DECK's core writes the wire format), dealer#436 (deck-openai's and DEALER's services use their adapters directly) and dealer#62 (DEALER's domain model holds configuration records); the dashboard is exempt from the layer rule, since it's retired in v0.7 (D386) | **operator** (asked for hexagonal architecture, enforced by ArchUnit, in every StrGm AI project; chose one pull request before #171's second part, freezing deck-openai against #436 and exempting the dashboard; chose repositories as ports once their classic layering was found) | §13.63 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3830,6 +3831,22 @@ spreading instances (D270) costs too much by fragmenting memory; the operator ke
 starts with this part.
 
 **Next:** the reviews' fixes in dealer#435, then #171's second part.
+
+## 13.63 Hexagonal architecture, checked by ArchUnit (seventy-fifth round, 2026-12-17)
+
+The operator asked for every StrGm AI project to follow hexagonal architecture, enforced by ArchUnit, with acceptance
+tests in Cucumber (the code conventions' §15.26). An agent review of the repository, as a hexagonal architect, proposed
+rules and ran them on the code. The worker and the LOCAL server came closest: only their ports' types sat in the
+adapters' packages, which made a cycle between the LOCAL server's service and client packages. DECK's core writes the
+wire format itself; DEALER's and the OpenAI-compatible server's services use their adapters directly; and DEALER's
+domain model holds configuration records. The operator chose one pull request before #171's second part (dealer#437,
+dealer#438): seven shared rules, a test per rule in each module, the known violations frozen against their issues, and
+the dashboard exempt from the layer rule. Writing the conventions up found the first layer rule wrong about
+repositories: it let services use the `repository` package, classic layering, where §15.26 has the core own every port.
+The operator chose to fix it in the same pull request: DECK's three repository interfaces moved to `service`, and the
+two services that used concrete repositories got ports (D413).
+
+**Next:** dealer#438's review, then #171's second part.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
