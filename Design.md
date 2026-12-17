@@ -1563,6 +1563,9 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D411 | 2026-12-15 / 74 | How D408's check works. A worker takes one start at a time: a start there waits until the one under way has run or failed, then reads the worker's real free memory afresh and checks its own part against that reading, crediting what the idle instances it stops will free, and again after stopping them. A worker that doesn't give a reading takes no start (fail closed: a failed fit can freeze a BC-250, D398), and one whose reading falls short isn't used for that lease, which goes to another worker; it fails only when none is left. Placement counts each worker's last reading less what's planned or starting there, conservatively, until each instance's real memory (dealer#434); a worker with no reading gets no placement (refines D408) | **operator** (chose one start at a time over counting only planned instances, and failing closed, after the reviews of dealer#435) | §13.62 |
 | D412 | 2026-12-15 / 74 | D270's spreading stays: among workers with room, a new instance goes on the one with the fewest model instances, so two active models rarely share a board's GPU, although spreading can leave no single worker with room for a larger model where packing would have. Idle instances are stopped to make room as before; leased ones block until DECK ends leases to make room (dealer#172) (keeps D270) | **operator** (chose spreading over best-fit packing, after the architect review raised fragmentation) | §13.62 |
 | D413 | 2026-12-17 / 75 | Every module follows hexagonal architecture, checked by shared ArchUnit rules in a module of their own (`architecture-rules`): dependencies point inwards, the domain model is plain Java, generated API code stays at the edges, no package cycles, no infrastructure in the core, jOOQ only in repositories and a vendor's API only in clients (the code conventions' §15.26). Repositories become driven adapters: they implement ports in the core's `service` package, a port's types live in `model`, and services no longer use the `repository` package (refines D168). The violations already known are frozen against dealer#425 (DECK's core writes the wire format), dealer#436 (deck-openai's and DEALER's services use their adapters directly) and dealer#62 (DEALER's domain model holds configuration records); the dashboard is exempt from the layer rule, since it's retired in v0.7 (D386) | **operator** (asked for hexagonal architecture, enforced by ArchUnit, in every StrGm AI project; chose one pull request before #171's second part, freezing deck-openai against #436 and exempting the dashboard; chose repositories as ports once their classic layering was found) | §13.63 |
+| D414 | 2026-12-17 / 76 | Before #171's splits, the LOCAL server's instance lifecycle (start, wait, stop, fail) and its reconciliation move out of `LocalServer` into classes of their own, and its implicit busy flag, which three workflows share, becomes an explicit operation naming the work under way (dealer#418, brought forward from v0.7 into v0.6): the splits multiply exactly that code | **operator** (chose the extraction first, in a pull request of its own) | §13.64 |
+| D415 | 2026-12-17 / 76 | A split instance's start takes the turn (D411) of every worker it goes on, always in the same order (by worker id), so two starts can't deadlock. It then reads each worker's real free memory afresh, checks each part against its worker's reading, starts the helpers, then the MAIN part, and holds every turn until the MAIN part runs: the MAIN part's load is what fills the helpers' boards, so another start there must wait for the whole load (refines D411) | **operator** (chose all the boards' turns, held until the main part runs, over each part in its own board's turn) | §13.64 |
+| D416 | 2026-12-17 / 76 | A split instance needs all its parts. When one fails to start, or reconciliation finds one gone while others run, the whole instance ends: DECK stops the parts left, the MAIN part first (D402), records the instance's end, and its lease is evicted, as a failed instance on one board is, until dealer#175's failed state. The next lease starts a fresh instance; no part is restarted on its own | **operator** (chose ending the whole instance over restarting the lost part) | §13.64 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3847,6 +3850,21 @@ The operator chose to fix it in the same pull request: DECK's three repository i
 two services that used concrete repositories got ports (D413).
 
 **Next:** dealer#438's review, then #171's second part.
+
+## 13.64 Splits: the turns, a lost part, and the extraction first (seventy-sixth round, 2026-12-17)
+
+#171's second pull request splits a model too big for one board across several (D409). Three decisions came before it.
+The splits land in the LOCAL server's start, stop and reconciliation, which the review of dealer#315 had found mixed
+with the offer and the grants in one class, with an implicit busy flag standing for three workflows (dealer#418,
+planned for v0.7); the class had grown since from about 650 lines to about 1,460. The operator chose to do that
+extraction first, in a pull request of its own (D414). A split start takes every board's turn, in one order, and holds
+them until the main part runs, since the main part's load is what fills the helpers' boards (D415). And a split
+instance that loses a part ends as a whole, rather than DECK repairing it (D416).
+
+Meanwhile, dealer#438 made every module check the hexagonal architecture (D413), and its mutation-testing run found a
+test that assumed which of two starts takes a board's turn first (dealer#439, fixed in it).
+
+**Next:** dealer#418's extraction, then #171's second pull request.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
