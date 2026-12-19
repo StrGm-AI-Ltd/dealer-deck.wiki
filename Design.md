@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-17.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-19.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1567,6 +1567,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D415 | 2026-12-17 / 76 | A split instance's start takes the turn (D411) of every worker it goes on, always in the same order (by worker id), so two starts can't deadlock. It then reads each worker's real free memory afresh, checks each part against its worker's reading, starts the helpers, then the MAIN part, and holds every turn until the MAIN part runs: the MAIN part's load is what fills the helpers' boards, so another start there must wait for the whole load (refines D411) | **operator** (chose all the boards' turns, held until the main part runs, over each part in its own board's turn) | §13.64 |
 | D416 | 2026-12-17 / 76 | A split instance needs all its parts. When one fails to start, or reconciliation finds one gone while others run, the whole instance ends: DECK stops the parts left, the MAIN part first (D402), records the instance's end, and its lease is evicted, as a failed instance on one board is, until dealer#175's failed state. The next lease starts a fresh instance; no part is restarted on its own | **operator** (chose ending the whole instance over restarting the lost part) | §13.64 |
 | D417 | 2026-12-17 / 77 | One lock per DECK server guards its leases, workers and instances, since a grant changes them together. The lease store and the LOCAL server's capacity each take it in their own methods, and only they can reach the state it guards, so no caller can forget it. A grant is one step under the lock: the lease store calls the server's grant, which chooses the worker and records the lease, so no other request can change the room in between. The worker-choice rules run on an immutable copy of the workers and instances, taken under the lock, and need no lock themselves (dealer#441) | **operator** (asked for the capacity to guard itself, and for the whole change in dealer#441) | §13.65 |
+| D418 | 2026-12-19 / 78 | #171's second part ships as a stack of five pull requests, each within the size limit of about 400 changed lines of production code: the split plan, the split start, running split instances, making room across boards, and wiring it in. The last one connects the splits to the grant and offers the profiles that need several workers, so nothing before it can reach the new code and no flag is needed (the code conventions' §15.30). #171 is done when the split works and the check on the real boards passes; a profile's mark of needing several workers stays in v0.7 with dealer#433, so v0.6 changes no API (refines D410, holds to D407) | **operator** (approved the plan on dealer#171, and struck its third acceptance criterion) | §13.66 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3885,6 +3886,26 @@ D417 records how the code keeps those rules: one lock per server, taken by the l
 methods, a grant as one step, and the worker-choice rules on an immutable copy.
 
 **Next:** dealer#443 (the race between a wait for a start and reconciliation), then #171's second pull request.
+
+## 13.66 #171's second part as a stack of small pull requests (seventy-eighth round, 2026-12-19)
+
+Compound engineering's "Feature flags + small PRs" became a rule on 2026-12-18: a pull request changes at most about 400
+lines of production code, and a feature bigger than that ships as a stack, with its unfinished work kept off. #171's
+second part, the splits, was planned as one pull request (D410), about 1,200 lines. The plan posted on dealer#171 cuts it
+along the start's own steps: the split plan, the split start (every board's turn, the helpers first, D415), running
+split instances (MAIN stopped first, a lost part ends the whole instance, D416), making room across boards, and last the
+wiring, the one place a lease reaches the new code. A profile no single board can hold is hidden until then (dealer#405),
+so no flag is needed. The operator approved the plan (D418).
+
+The issue's third acceptance criterion, a profile's mark of needing several workers, contradicted its own scope, which
+had moved that mark to v0.7 (D407). The operator struck it: #171 is done when the split works and the real-board check
+passes, and the mark comes with dealer#433, when DEALER starts reading it.
+
+Meanwhile dealer#443's race was fixed (dealer#448): a wait for a start now accepts the running record reconciliation
+wrote first. It left the repository's first solution record, and dealer#450 asks, before v1.0, whether the LOCAL server
+should keep its in-memory view of its instances at all, or decide each lease in a database transaction.
+
+**Next:** the first of the five pull requests, the split plan.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
