@@ -1568,6 +1568,8 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D416 | 2026-12-17 / 76 | A split instance needs all its parts. When one fails to start, or reconciliation finds one gone while others run, the whole instance ends: DECK stops the parts left, the MAIN part first (D402), records the instance's end, and its lease is evicted, as a failed instance on one board is, until dealer#175's failed state. The next lease starts a fresh instance; no part is restarted on its own | **operator** (chose ending the whole instance over restarting the lost part) | §13.64 |
 | D417 | 2026-12-17 / 77 | One lock per DECK server guards its leases, workers and instances, since a grant changes them together. The lease store and the LOCAL server's capacity each take it in their own methods, and only they can reach the state it guards, so no caller can forget it. A grant is one step under the lock: the lease store calls the server's grant, which chooses the worker and records the lease, so no other request can change the room in between. The worker-choice rules run on an immutable copy of the workers and instances, taken under the lock, and need no lock themselves (dealer#441) | **operator** (asked for the capacity to guard itself, and for the whole change in dealer#441) | §13.65 |
 | D418 | 2026-12-19 / 78 | #171's second part ships as a stack of five pull requests, each within the size limit of about 400 changed lines of production code: the split plan, the split start, running split instances, making room across boards, and wiring it in. The last one connects the splits to the grant and offers the profiles that need several workers, so nothing before it can reach the new code and no flag is needed (the code conventions' §15.30). #171 is done when the split works and the check on the real boards passes; a profile's mark of needing several workers stays in v0.7 with dealer#433, so v0.6 changes no API (refines D410, holds to D407) | **operator** (approved the plan on dealer#171, and struck its third acceptance criterion) | §13.66 |
+| D419 | 2026-12-19 / 79 | Each worker reports the models in its configuration, and whether each one's files are on its disk (every shard, for a GGUF split into shards), at a worker API endpoint of its own, `GET /models`. DECK reads it when it reconciles and before it places a main part. A main part, or a model on one worker, goes only on a worker holding the model's files; a helper part on any worker whose configuration has the model, since it gets its share over the link. Among the workers with room, those holding the files come first, and the worker refuses a main start whose file is missing. The operator chose an endpoint of its own over a field in the status, since copies (D420) give a model's files a lifecycle of their own (dealer#460). |
+| D420 | 2026-12-19 / 79 | When no worker holding a model's files has room for its main part, DECK copies the files to a worker that has room rather than fail the lease: free memory decides the workers, not where the files are. The receiving worker fetches them from one that holds them, over the direct link between the boards, with a one-time token DECK issues for that copy, so each worker's own key stays with it. A full disk may delete other model files, but never a model's last copy in the deployment, nor a file a running instance uses. A copy and the load together must fit DEALER's readiness timeout. One copy per file and worker at a time: a second lease that needs it waits for the copy under way. A copy is written under a temporary name, checked by size and checksum, then renamed. In v0.7 (dealer#465). |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3906,6 +3908,20 @@ wrote first. It left the repository's first solution record, and dealer#450 asks
 should keep its in-memory view of its instances at all, or decide each lease in a database transaction.
 
 **Next:** the first of the five pull requests, the split plan.
+
+## 13.67 The model files a worker holds (seventy-ninth round, 2026-12-19)
+
+#171's check on the real boards passed on 2026-12-19: DECK split Qwen3.8-27B and Qwen4-35B-A3B across both boards,
+over the direct link between them, and #171 closed. It also found that a split's main part reads the model's file and
+a helper doesn't, while DECK couldn't tell which boards hold which files: Qwen4-35B-A3B's was on one board only, and
+DECK could have put the main part on the other, where it can't start (dealer#460).
+
+The first plan reported the files in the worker's status. The operator asked for an endpoint of its own, and for DECK to
+copy a model's files to a board with room rather than fail a lease, because free memory, not where the files are,
+should decide the boards. Each worker now reports its models and their files (D419), and the copying feature, with its
+token, disk, timeout and one-copy rules, follows in v0.7 (D420, dealer#465).
+
+**Next:** dealer#460's first pull request, `GET /models` on the worker, then placement by it.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
