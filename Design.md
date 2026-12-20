@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-19.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-20.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1572,6 +1572,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D420 | 2026-12-19 / 79 | When no worker holding a model's files has room for its main part, DECK copies the files to a worker that has room rather than fail the lease: free memory decides the workers, not where the files are. The receiving worker fetches them from one that holds them, over the direct link between the boards, with a one-time token DECK issues for that copy, so each worker's own key stays with it. A full disk may delete other model files, but never a model's last copy in the deployment, nor a file a running instance uses. A copy and the load together must fit DEALER's readiness timeout. One copy per file and worker at a time: a second lease that needs it waits for the copy under way. A copy is written under a temporary name, checked by size and checksum, then renamed. In v0.7 (dealer#465). | **operator** (on dealer#460: rather copy a model's files than fail a lease, since free memory should decide the boards) | §13.67 |
 | D421 | 2026-12-19 / 80 | A HELPER part needs only a worker that runs the profile's engine: a helper start doesn't need the model in the worker's configuration, which lists only the models the worker runs itself, and helper arguments belong to the engine. Each worker reports the engines it runs; the deployment's record of a worker's engines, with each engine's inference key, authorizes them, and DECK uses an engine on a worker only when both say so (amends D419's first wording) | **operator** (in dealer#466's review: "Why does the worker even have the configuration for models whose files it doesn't have on the local disk? … the worker should simply report the inference engines it has available"; chose that the worker reports its engines too) | §13.68 |
 | D422 | 2026-12-19 / 80 | A MAIN start refused because the model's files aren't on the worker carries a code of its own, `model_files_missing`, and DECK fails that start without refusing the worker the profile, since a copy of the files lifts it; every other refusal keeps the worker out of the profile until DECK restarts (dealer#410). A model's files have a state, `present` or `missing`, which a later worker may extend, such as a copy under way (D420); DECK reads a state it doesn't know as missing | **operator** (chose both in the triage of dealer#466's review panel, where three reviewers found the refusal would have hidden a split model until DECK restarted) | §13.68 |
+| D423 | 2026-12-19 / 81 | A worker that refuses to start an instance of a profile for a reason the same start would meet again, such as a model its configuration doesn't name or more context than the model's maximum there, is kept out of that profile until DECK restarts; the profile goes to its other workers, or is hidden when none is left (dealer#410). A refusal for missing model files is the exception (D422), and in the full model it doesn't count among the failures that make DECK avoid a worker either. A worker's report of its model files changes where new MAIN parts go and whether a profile is offered, never an instance already running | **operator** (chose the domain-model reviewer's drafts in the triage of dealer#466's second review round: the model pages stated D422's exception, not the rule it's an exception to) | §13.69 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3940,6 +3941,29 @@ only the models it runs itself, and each worker reports its engines, which the d
 (D421). The domain model's reviewer noted that D419 changed D409 without saying so; D419 now says it amends D409, and
 its "holders first" sentence is gone, since only copies (D420) give it a meaning. The domain model pages now carry the
 model files, their rules and the copying.
+
+**Next:** dealer#466's merge, then the pull request for helpers by engine and the workers' engines, then placement by the
+reports.
+
+## 13.69 The second review of the model files' first part (eighty-first round, 2026-12-19)
+
+The same five reviewers ran again on dealer#466, after round 80's fixes. They found no flaw that would lose work, and
+the operator chose every fix they recommended. Two changed the worker's API:
+- **A main start without its model files is a 409, not a 400.** The worker's state conflicts with the request, not the
+  request itself. A DECK from before dealer#466 treats a 400 as a refusal and keeps the worker out of the profile, but
+  fails a 409 start without refusing anything, so DECK and its workers can be upgraded in either order (D422 holds).
+- **Only the worker's own two documents are served without its key,** matched by their whole path. A path dressed up
+  to look like a document's skipped the key check, and only Spring MVC's routing kept it from an endpoint.
+
+The domain-model reviewer found the pages stated D422's exception but not the rule it's an exception to: a worker that
+refuses a start the same start would meet again is kept out of the profile until DECK restarts (dealer#410). That rule
+is now D423, with its two corollaries: in the full model, a refusal for missing files doesn't count among a worker's
+failures, and a worker's report of its files never ends an instance already running. The pages also now say that
+`worker_engine` holds the engines the deployment authorizes on each worker (D421), not the engines it runs, and that
+v0.6 keeps leases in memory until dealer#103 and ends a failed lease as EVICTED until dealer#175, which predated this
+round. Where a copied model's settings come from, since a worker's configuration names only the models it runs itself
+(D421), is a question for dealer#465's plan. Log injection through a worker's error message goes to the v1.0 security
+review (dealer#180).
 
 **Next:** dealer#466's merge, then the pull request for helpers by engine and the workers' engines, then placement by the
 reports.

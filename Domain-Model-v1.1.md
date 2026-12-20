@@ -903,7 +903,7 @@ All of these are configuration:
 | `deck_settings` | One row: the server's type, currency, DEALER's id for it, and the versions it holds | D207, D237, D238, D280, D306 |
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
 | `model_profile`, `profile_speed` | Profiles, and their measured speeds | D200 to D203, D249, D270, D272, D324, D331, D339, D387, D389 |
-| `worker`, `worker_engine` | Workers, and the engines each runs | D202, D247, D249, D270, D298, D313, D320 |
+| `worker`, `worker_engine` | Workers, and the engines the deployment authorizes on each, with the file each one's inference key is read from | D202, D247, D249, D270, D298, D313, D320, D421 |
 | `model_instance`, `model_instance_worker` | Running models, and the workers each is on | D298, D320, D328, D402 |
 | `lease_cap` | Lease caps, one per definition | D202 |
 | `lease` | Leases | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
