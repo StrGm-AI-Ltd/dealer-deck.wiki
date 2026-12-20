@@ -1570,7 +1570,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D418 | 2026-12-19 / 78 | #171's second part ships as a stack of five pull requests, each within the size limit of about 400 changed lines of production code: the split plan, the split start, running split instances, making room across boards, and wiring it in. The last one connects the splits to the grant and offers the profiles that need several workers, so nothing before it can reach the new code and no flag is needed (the code conventions' §15.30). #171 is done when the split works and the check on the real boards passes; a profile's mark of needing several workers stays in v0.7 with dealer#433, so v0.6 changes no API (refines D410, holds to D407) | **operator** (approved the plan on dealer#171, and struck its third acceptance criterion) | §13.66 |
 | D419 | 2026-12-19 / 79, amended in 80 | Each worker reports the models in its configuration, and whether it holds each one's files (all of them on its disk: every shard, for a GGUF split into shards, which is named by its first shard), at a worker API endpoint of its own, `GET /models`. DECK reads it when it reconciles and before it places a MAIN part, and a worker whose report can't be read gets no placement, as one without a free-memory reading (D411). Every instance has exactly one MAIN part, so one on one worker is its MAIN part. A MAIN part goes only on a worker holding the model's files, and the worker refuses a MAIN start whose files it doesn't hold (D422). A split includes at least one worker holding the files, and its MAIN part goes on the one of them with the most free memory (amends D409). Helpers go by engine (D421) (dealer#460) | **operator** (asked for an endpoint of its own on dealer#460, since copies give a model's files a lifecycle of their own) | §13.67, §13.68 |
 | D420 | 2026-12-19 / 79 | When no worker holding a model's files has room for its main part, DECK copies the files to a worker that has room rather than fail the lease: free memory decides the workers, not where the files are. The receiving worker fetches them from one that holds them, over the direct link between the boards, with a one-time token DECK issues for that copy, so each worker's own key stays with it. A full disk may delete other model files, but never a model's last copy in the deployment, nor a file a running instance uses. A copy and the load together must fit DEALER's readiness timeout. One copy per file and worker at a time: a second lease that needs it waits for the copy under way. A copy is written under a temporary name, checked by size and checksum, then renamed. In v0.7 (dealer#465). | **operator** (on dealer#460: rather copy a model's files than fail a lease, since free memory should decide the boards) | §13.67 |
-| D421 | 2026-12-19 / 80 | A HELPER part needs only a worker that runs the profile's engine: a helper start doesn't need the model in the worker's configuration, which lists only the models the worker runs itself, and helper arguments belong to the engine. Each worker reports the engines it runs; the deployment's record of a worker's engines, with each engine's inference key, authorizes them, and DECK uses an engine on a worker only when both say so (amends D419's first wording) | **operator** (in dealer#466's review: "Why does the worker even have the configuration for models whose files it doesn't have on the local disk? … the worker should simply report the inference engines it has available"; chose that the worker reports its engines too) | §13.68 |
+| D421 | 2026-12-19 / 80, detailed in 82 | A HELPER part needs only a worker that runs the profile's engine: a helper start doesn't need the model in the worker's configuration, which lists only the models the worker runs itself, and helper arguments belong to the engine. Each worker reports the engines it runs; the deployment's record of a worker's engines, with each engine's inference key, authorizes them, and DECK uses an engine on a worker only when both say so. DECK ignores an engine it doesn't know, so a later worker's engines don't make its report unreadable, and a worker that doesn't report its engines, from before they were reported, runs none (amends D419's first wording) | **operator** (in dealer#466's review: "Why does the worker even have the configuration for models whose files it doesn't have on the local disk? … the worker should simply report the inference engines it has available"; chose that the worker reports its engines too) | §13.68, §13.70 |
 | D422 | 2026-12-19 / 80 | A MAIN start refused because the model's files aren't on the worker carries a code of its own, `model_files_missing`, and DECK fails that start without refusing the worker the profile, since a copy of the files lifts it; every other refusal keeps the worker out of the profile until DECK restarts (dealer#410). A model's files have a state, `present` or `missing`, which a later worker may extend, such as a copy under way (D420); DECK reads a state it doesn't know as missing | **operator** (chose both in the triage of dealer#466's review panel, where three reviewers found the refusal would have hidden a split model until DECK restarted) | §13.68 |
 | D423 | 2026-12-19 / 81 | A worker that refuses to start an instance of a profile for a reason the same start would meet again, such as a model its configuration doesn't name or more context than the model's maximum there, is kept out of that profile until DECK restarts; the profile goes to its other workers, or is hidden when none is left (dealer#410). A refusal for missing model files is the exception (D422), and in the full model it doesn't count among the failures that make DECK avoid a worker either. A worker's report of its model files changes where new MAIN parts go and whether a profile is offered, never an instance already running | **operator** (chose the domain-model reviewer's drafts in the triage of dealer#466's second review round: the model pages stated D422's exception, not the rule it's an exception to) | §13.69 |
 
@@ -3967,6 +3967,34 @@ review (dealer#180).
 
 **Next:** dealer#466's merge, then the pull request for helpers by engine and the workers' engines, then placement by the
 reports.
+
+## 13.70 The review of helpers by engine (eighty-second round, 2026-12-20)
+
+The five reviewers ran on dealer#470, the second part of D419: helpers by engine, and the workers' reports of their
+inference engines (D421). They found no flaw that would lose work, and the operator chose every fix they recommended:
+- **A worker that doesn't report its engines runs none** (D421, detailed). I had read it as llama.cpp, so that DECK
+  could be upgraded first. Three reviewers showed that such a worker predates helpers by engine: a 0.3.0 one refuses
+  the helper starts the fallback would send it, and D423 would then hide the profile there. "None" fails closed, and
+  keeps the worker's free memory readable.
+- **A model's name is at most 128 letters, digits, dots, underscores or hyphens,** in the worker API and the
+  microtype both. A helper's model no longer has to be in the worker's configuration, so nothing else bounded it, and
+  any string went into the worker's logs and state file.
+- **A configuration key the worker doesn't bind stops it,** so a model's old `helper-args` can't be ignored silently.
+- **DECK reads a worker's free memory and engines as one reading,** from one status, and the engines only narrow what
+  the deployment authorizes.
+- The worker API's engine schema is `InferenceEngine`, the operator's own word, apart from DECK's domain `Engine`.
+
+The domain model's reviewer drafted three clarifications, now on the pages: DECK reads the reports before it chooses
+workers for a lease, since a HELPER part needs the engines as a MAIN part needs its files; "both say so" is in the full
+model's step 2; and an unknown engine is ignored (D421). The owner's reviewer found D423 and D421 at odds: a worker that
+refuses a MAIN start of a model it isn't configured for is kept out of the whole profile, though D421 lets it help.
+D419's third pull request, where placement changes, settles it.
+
+**Found along the way:** dealer#466's mutation tests failed on a race in `IdleTimeoutInputStream` (dealer#471): a read
+woken by the watchdog's close could report the timeout without the close's failure. The fix, dealer#472, waits for the
+close at most 5 s, inside D406's minute between DECK's idle timeout and DEALER's. The JDK client isn't affected today.
+
+**Next:** dealer#466's and #470's merges, then placement by the reports, with D423 against D421 in its plan.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 

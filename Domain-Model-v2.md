@@ -963,7 +963,7 @@ stateDiagram-v2
 ### Choosing workers for a lease
 
 1. If an instance of the model is running or starting, with no lease, DECK uses it: the one this session used last, whose cache may still hold its prompt, or else the one unused longest.
-2. Otherwise it starts another, on active workers that run the profile's engine, aren't being avoided after failures and have free memory. Only instances with a lease take up memory.
+2. Otherwise it starts another, on active workers that run the profile's engine, as both their own report and the deployment's record say (D421), aren't being avoided after failures and have free memory. Only instances with a lease take up memory.
 3. It picks as few workers as possible; then ones already switched on; then those with the fewest models in use. A model too big for one is split across several, with slightly more memory in total, and runs slower.
 4. To make room, it stops instances without a lease, the one unused longest first.
 5. If there still isn't room, it ends as few as it can of the leases DEALER allows, in DEALER's order. If not even that makes room, it refuses.
