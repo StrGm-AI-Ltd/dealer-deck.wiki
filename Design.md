@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-20.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-21.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1573,6 +1573,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D421 | 2026-12-19 / 80, detailed in 82 | A HELPER part needs only a worker that runs the profile's engine: a helper start doesn't need the model in the worker's configuration, which lists only the models the worker runs itself, and helper arguments belong to the engine. Each worker reports the engines it runs; the deployment's record of a worker's engines, with each engine's inference key, authorizes them, and DECK uses an engine on a worker only when both say so. DECK ignores an engine it doesn't know, so a later worker's engines don't make its report unreadable, and a worker that doesn't report its engines, from before they were reported, runs none (amends D419's first wording) | **operator** (in dealer#466's review: "Why does the worker even have the configuration for models whose files it doesn't have on the local disk? … the worker should simply report the inference engines it has available"; chose that the worker reports its engines too) | §13.68, §13.70 |
 | D422 | 2026-12-19 / 80 | A MAIN start refused because the model's files aren't on the worker carries a code of its own, `model_files_missing`, and DECK fails that start without refusing the worker the profile, since a copy of the files lifts it; every other refusal keeps the worker out of the profile until DECK restarts (dealer#410). A model's files have a state, `present` or `missing`, which a later worker may extend, such as a copy under way (D420); DECK reads a state it doesn't know as missing | **operator** (chose both in the triage of dealer#466's review panel, where three reviewers found the refusal would have hidden a split model until DECK restarted) | §13.68 |
 | D423 | 2026-12-19 / 81 | A worker that refuses to start an instance of a profile for a reason the same start would meet again, such as a model its configuration doesn't name or more context than the model's maximum there, is kept out of that profile until DECK restarts; the profile goes to its other workers, or is hidden when none is left (dealer#410). A refusal for missing model files is the exception (D422), and in the full model it doesn't count among the failures that make DECK avoid a worker either. A worker's report of its model files changes where new MAIN parts go and whether a profile is offered, never an instance already running | **operator** (chose the domain-model reviewer's drafts in the triage of dealer#466's second review round: the model pages stated D422's exception, not the rule it's an exception to) | §13.69 |
+| D424 | 2026-12-21 / 83 | A refusal keeps a worker out of a profile's parts in the role it refused (amends D423): a refused MAIN start keeps it out of that profile's one-worker instances and MAIN parts, a refused HELPER start out of its HELPER parts, each until DECK restarts. A refusal for missing model files is still none (D422). Since a HELPER start no longer depends on the worker's configuration (D421), a refused MAIN start says nothing about the worker as a HELPER, and a split needs every helper it can get (dealer#460's third pull request) | **operator** (approved the plan's proposal on dealer#460, 2026-12-21) | §13.71 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3995,6 +3996,28 @@ woken by the watchdog's close could report the timeout without the close's failu
 close at most 5 s, inside D406's minute between DECK's idle timeout and DEALER's. The JDK client isn't affected today.
 
 **Next:** dealer#466's and #470's merges, then placement by the reports, with D423 against D421 in its plan.
+
+## 13.71 Placement by the workers' reports, and refusals by role (eighty-third round, 2026-12-21)
+
+dealer#466 and #470 are merged: each worker reports its models' files and the engines it runs, and DECK reads both
+through its port without placing by them yet. The plan for D419's third pull request, posted on dealer#460, wires them
+in, in two pull requests:
+- **3a:** the server's view keeps each worker's engines and model files, which reconciliation reads on each pass. A
+  one-worker instance or a MAIN part goes only on a worker holding the files, every part only on a worker whose report
+  runs the engine the deployment authorizes there, and a split's MAIN part on the holder with the most free memory
+  (D419, D421). The offer follows, and keeps a worker's last report of its models when one read fails, so a profile
+  doesn't flicker in DEALER's list. A worker whose models can't be read gets nothing placed, as one without a reading of
+  its free memory (D411, D419).
+- **3b:** refusals by role (D424). A MAIN start reads its worker's models again in its turn, and a refusal for missing
+  files moves the lease elsewhere, as a shortfall of memory does, instead of failing it. SM10 gains a scenario with a
+  model's files on one board only.
+
+**Decided:** D424, refusals by role, amending D423. D423 kept a worker that refused any start out of the whole profile.
+Since a HELPER start no longer depends on the worker's configuration (D421), that hid a helper for a reason that only
+concerns the MAIN part, which settles the tension the owner's reviewer found in round 82.
+
+**Upgrade order:** a DECK with 3a reads a worker older than 0.4.0 as running no engine and places nothing there, so every
+board's worker is upgraded first, with each model's helper arguments moved to the engine's in the same step.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
