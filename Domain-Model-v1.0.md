@@ -104,7 +104,7 @@ A program that sends an employee's requests and starts subagents.
 | CA1 | work with the API I already support: OpenAI's Chat Completions or Responses, or Anthropic's Messages | nobody has to change my code | #147 |
 | CA3 | receive an answer while the model writes it | I can show progress |  |
 | CA5 | start subagents that each have their own session | the subagents can work at the same time | #100 |
-| CA6 | use a small model for side jobs, such as naming a conversation | DEALER doesn't unload the main model for those side jobs |  |
+| CA6 | use a small model for side jobs, such as naming a conversation | the main model isn't unloaded for those side jobs |  |
 | CA7 | shorten a long conversation and continue it | I keep my model when I shorten the conversation |  |
 | CA8 | send images and use tools, and get only models that support images and tools | my requests don't fail in the middle |  |
 | CA9 | have DEALER place a request again if its board fails | one fault doesn't end my task |  |
@@ -196,7 +196,7 @@ Manages DECK servers: boards, provider accounts and prices.
 | SM14 | take a board or a server out of use without stopping answers in the middle | I can do maintenance during the day |  |
 | SM15 | have boards, accounts and models that fail again and again avoided | one fault doesn't make everyone's work fail |  |
 | SM16 | have unused boards switch off, and switch on again when they're needed | we don't pay for idle electricity | #45 |
-| SM18 | add an outside provider, and send no work to it until a policy allows that | nobody's work goes anywhere we haven't approved | D344 |
+| SM18 | add an outside provider, and have no work go to it until a policy allows that | nobody's work goes anywhere we haven't approved | D344 |
 
 ### Others
 
