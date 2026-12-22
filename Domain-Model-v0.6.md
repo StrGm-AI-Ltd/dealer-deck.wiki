@@ -476,7 +476,7 @@ All of these defaults are configuration settings:
 | `model_definition` | A copy of the catalogue's real definitions | D199, D281 |
 | `model_profile` | Profiles | D200 to D203, D270, D387, D389, D395, D401, D407, D409 |
 | `worker`, `worker_engine` | Workers, and the engines that the deployment authorizes on each worker. For each of those engines, the file that its inference key is read from | D202, D247, D270, D298, D320, D401, D421 |
-| `model_instance`, `model_instance_worker` | Running models, and the workers that each running model is on | D298, D320, D328, D402, D408, D409, D411, D412, D415, D416, D419, D421, D422 |
+| `model_instance`, `model_instance_worker` | Running models, and the workers that each running model is on | D298, D320, D328, D402, D408, D409, D411, D412, D415, D416, D419, D421, D422, D425 |
 | `lease` | Leases. In v0.6, they're kept in memory ([#103](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/103)) | D211 to D213, D228, D232, D270, D285, D298, D317, D327, D328, D334, D367 |
 
 ![Tables of chapter 9: Servers and profiles](images/dm-v0.6-9-deck.svg)
@@ -576,7 +576,7 @@ A DECK server's workers, model instances and leases form one whole. A lease's gr
 - A session has at most one live lease on a profile.
 - A model instance serves one lease at a time.
 - A worker's live leases never need more memory than it has.
-- A lease's instance is fixed once that instance's plan is recorded.
+- A lease's instance is fixed once that instance's plan is recorded. There's one exception: a worker may refuse the MAIN part for want of the model's files. Then that instance ends, and the lease moves to a new one (D425).
 
 ### Choosing workers for a lease
 
@@ -625,6 +625,7 @@ stateDiagram-v2
 DECK works out ACTIVE and IDLE. v0.6 keeps leases in memory, so a restart of DECK loses them. That lasts until [#103](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/103) (v0.7). Until DECK's API has FAILED, DECK ends a failed lease as EVICTED ([#175](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/175), v0.7; D416). DEALER places that lease again, as it would place a failed one.
 
 - A lease's profile and provider account never change. Its instance doesn't change either, once the instance's plan is recorded. Until then, a worker that turns out to lack the room passes the lease to another worker (D411).
+- There's one exception. A worker may refuse the MAIN part because it doesn't hold the model's files, though its report said it did. Then the instance ends, and the lease moves to a new instance (D425). The worker that refused may still help in a split. Each worker that was tried stays out of the lease's MAIN part, so the lease fails when no worker is left.
 - Only a handover changes a lease's session. The handover does so in one step, while nothing is running.
 - DEALER makes a lease's id, so acquiring with the same id again returns the same lease. Every call names the session that it expects.
 - A session has at most one live lease on a profile. A new id replaces that lease if nothing is running on it. Otherwise, the acquire with the new id gets `409`.

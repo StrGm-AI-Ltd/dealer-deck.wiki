@@ -1603,6 +1603,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D422 | 2026-12-19 / 80 | A MAIN start refused because the model's files aren't on the worker carries a code of its own, `model_files_missing`, and DECK fails that start without refusing the worker the profile, since a copy of the files lifts it; every other refusal keeps the worker out of the profile until DECK restarts (dealer#410). A model's files have a state, `present` or `missing`, which a later worker may extend, such as a copy under way (D420); DECK reads a state it doesn't know as missing | **operator** (chose both in the triage of dealer#466's review panel, where three reviewers found the refusal would have hidden a split model until DECK restarted) | §13.68 |
 | D423 | 2026-12-19 / 81, amended in 84 | A worker that refuses to start an instance of a profile for a reason the same start would meet again, such as a model its configuration doesn't name or more context than the model's maximum there, is kept out of that profile until DECK restarts; the profile goes to its other workers, or is hidden when none is left (dealer#410). A refusal for missing model files is the exception (D422), and in the full model it doesn't count among the failures that make DECK avoid a worker either. A worker's report of its model files changes where new MAIN parts go and whether a profile is offered, never an instance already running; a profile with an instance that can serve stays offered whatever the reports say, so a new lease may use it | **operator** (chose the domain-model reviewer's drafts in the triage of dealer#466's second review round: the model pages stated D422's exception, not the rule it's an exception to; in 84, chose to keep such a profile offered) | §13.69, §13.72 |
 | D424 | 2026-12-21 / 83 | A refusal keeps a worker out of a profile's parts in the role it refused (amends D423): a refused MAIN start keeps it out of that profile's one-worker instances and MAIN parts, a refused HELPER start out of its HELPER parts, each until DECK restarts. A refusal for missing model files is still none (D422). Since a HELPER start no longer depends on the worker's configuration (D421), a refused MAIN start says nothing about the worker as a HELPER, and a split needs every helper it can get (dealer#460's third pull request) | **operator** (approved the plan's proposal on dealer#460, 2026-12-21) | §13.71 |
+| D425 | 2026-12-22 / 85 | A worker may refuse a MAIN start with `model_files_missing` after the instance's plan is recorded. The instance then ends as a whole (D416), but its lease doesn't fail. The lease moves to a new instance of the same kind, on one worker or split, as it does before the plan is recorded (D411). The worker that refused is left out of the lease's MAIN part only, since it may still help a split (D421). Every worker tried stays left out, so two workers can't pass the lease back and forth, and the lease fails once none is left. The worker isn't refused the profile (D422). The parts stop first, so that the memory they held counts for the next instance. A stop that fails leaves the instance to reconciliation, and the lease still moves or fails. D425 is the one case where a lease's instance changes after its plan is recorded | **operator** (chose "Keep #489, record D425" in the triage of the review panel on dealer#488 and #489. I had recommended dropping the move, for the exception it adds to the model) | §13.73 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -3913,7 +3914,8 @@ code already contradicted. The operator approved three changes to the wiki's Dom
   is recorded. The review's fifth rule, one operation at a time per instance, stays out: it describes the code, not the
   domain.
 - **A lease's instance** can change until the instance's plan is recorded: a worker found short of memory at the start
-  passes the lease to another (D411). The model had said it never changes.
+  passes the lease to another (D411). The model had said it never changes. After the plan is recorded, it changes only
+  when a worker refuses the MAIN start for want of the model's files (D425, round 85).
 - **Choosing a free instance:** a running one before one still starting, then the one unused longest, as the code
   already chose (D270).
 
@@ -4073,6 +4075,29 @@ profile hidden though a worker holds its files.
 **From the operator's review, separately:** DECK downloads a profile's model files when no board holds them, from a
 self-hosted repository of trusted models that is the only source DECK and its workers may use (dealer#487, v0.7, to
 investigate first).
+
+## 13.73 A lease moved after a refused MAIN start (eighty-fifth round, 2026-12-22)
+
+The review panel ran on dealer#488 and #489, D419's PR 3b in two parts. It found that #489 moves a lease after its
+instance's plan is recorded. The model didn't allow that. I recommended dropping #489, for the exception it adds to the model: #488's
+files check in the start's turn already catches most cases. The operator kept it (D425).
+
+The case: a board's report says it holds a model's files, and the files go between that report and the start. The
+worker then answers the MAIN start with `model_files_missing`. Without D425, the lease fails, though another board
+could run it.
+
+The same review found three faults in #489's first version, fixed on its branch on 2026-12-22:
+- the board that refused was left out of every part, so on two boards a split lease failed;
+- each move started with no workers left out, so two boards could pass a lease back and forth;
+- a stop that failed unexpectedly left the lease loading for good.
+
+The review's other drafts for the model wait for the operator's review:
+- the kept report's expiry;
+- when an instance "can serve";
+- a split chosen when every board that could hold the model alone refused it;
+- the files check in step 3 of a start;
+- a term for a refusal;
+- the diagram's move from STARTING to STOPPING.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 
