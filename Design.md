@@ -4091,10 +4091,13 @@ The same review found three faults in #489's first version, fixed on its branch 
 - each move started with no workers left out, so two boards could pass a lease back and forth;
 - a stop that failed unexpectedly left the lease loading for good.
 
+The operator had also chosen to record a case that the code already handled. When every board that could hold a model
+alone has refused the profile's MAIN part, DECK splits the profile's instance over the other boards (D424). A board
+that refused may still help in that split. The v0.6 model now says so, and dealer#489 tests it at the server's level.
+
 The review's other drafts for the model wait for the operator's review:
 - the kept report's expiry;
 - when an instance "can serve";
-- a split chosen when every board that could hold the model alone refused it;
 - the files check in step 3 of a start;
 - a term for a refusal;
 - the diagram's move from STARTING to STOPPING.
