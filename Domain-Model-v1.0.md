@@ -206,7 +206,7 @@ Checks who changed what, and what has gone outside.
 | Story | As an auditor, I want to… | so that… | See |
 |---|---|---|---|
 | AU1 | have every change recorded, with who made it and when | I can find out how something came about |  |
-| AU3 | know that nobody can change or delete the records through DEALER or DECK, and that DEALER keeps them for 24 months | I can rely on the records |  |
+| AU3 | know that nobody can change or delete the records through DEALER or DECK, and that the records are kept for 24 months | I can rely on the records |  |
 | AU4 | know that only a person who has signed in can change anything, never a key or an agent | every change can be traced to a person |  |
 | AU5 | know that the first admins were named in a change that a second person approved | nobody gave themselves the role |  |
 | AU6 | see whom and what each charge was for, and which budget paid | I can explain the bill |  |
