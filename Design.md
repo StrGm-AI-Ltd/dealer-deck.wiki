@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-21.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-22.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -14,41 +14,58 @@
 
 > [!TIP]
 > **Name chosen 2026-11-24 (ninth round): **DEALER + DECK****
-> - **DEALER** (*Dynamic Engine for Allocating LLM Execution Resources*) is the router, called "the
->   manager" or "the model provider manager" in older sections of this note.
-> - **DECK** is the pool of LLM servers it deals from: local and external, all behind one interface.
+> - **DEALER** (*Dynamic Engine for Allocating LLM Execution Resources*) is the router. Older sections of this note
+>   call it "the manager" or "the model provider manager".
+> - **DECK** is the pool of LLM servers that DEALER deals from. The pool holds local and external servers, all
+>   behind one interface.
 > - Pitch line: *"ACE tells you which cards win; DEALER deals them from the DECK."*
-> - The file keeps its old name, so existing `Model Provider Manager` links still resolve.
+> - The file keeps its old name, so existing `Model Provider Manager` links still work.
 
 > [!IMPORTANT]
 > **Audience changed 2026-12-06 (round 47): one company per deployment**
-> DEALER + DECK now manages a company's own employees' and agents' access to its own LLM providers and local
-> hardware. Multi-tenancy is deferred: if it's ever sold as a service, each customer gets its own deployment (the
-> silo model). Older sections and decisions that mention tenants, organisations, super-admins or StrGm AI selling
-> access predate this; D217 to D223 and D235 say what replaced them, and §13.34 explains why.
+> DEALER + DECK now manages access to a company's own LLM providers and local hardware. The users are the
+> company's own employees and agents. Multi-tenancy is deferred. If DEALER + DECK is ever sold as a service, each
+> customer gets its own deployment (the silo model).
+>
+> Some older sections and decisions were written before this change. They mention ideas that no longer apply:
+> - tenants and organisations;
+> - super-admins;
+> - StrGm AI selling access.
+>
+> D217 to D223 and D235 say what replaced those ideas, and §13.34 explains why.
 
 > [!NOTE]
 > **Status (2026-11-23): idea / design stage**
-> Nothing is built yet; the repos exist (D67). **§2 and §5.1 record the operator's own design decisions**, made
-> over twelve rounds on 2026-11-23/24:
-> - the second round settled §7's decisions 1–3 and made multi-user authentication a day-one requirement;
-> - the third round defined the local model server (§5) and settled decision 4;
-> - the fourth round made the session header required (§4.1; optional again since round 41, §13.28);
-> - the fifth round made concurrency a per-model attribute and gave external providers the same
->   interface (§5.1);
-> - the sixth round (§5.1) settled serving profiles and the Mac joining the pool. It added request
->   urgency with lease eviction, a router-level queue, external spend caps and quality sources, and a
->   unified interface over a *list* of LLM servers. §5.3 sets out the open lease and preemption options.
+> Nothing is built yet, but the repos exist (D67). **§2 and §5.1 record the operator's own design decisions.** The
+> operator made these decisions over twelve rounds on 2026-11-23/24:
+> - The second round settled §7's decisions 1–3. It also made multi-user authentication a requirement from the
+>   start.
+> - The third round defined the local model server (§5) and settled decision 4.
+> - The fourth round made the session header required (§4.1). Since round 41, the header is optional again
+>   (§13.28).
+> - The fifth round made concurrency an attribute of each model. It also gave external providers the same
+>   interface (§5.1).
+> - The sixth round (§5.1) settled serving profiles, and decided that the Mac joins the pool. §5.3 sets out the
+>   open options for leases and preemption. The sixth round also added these features:
+>   - request urgency, with lease eviction;
+>   - a queue in the router;
+>   - external spend caps and quality sources;
+>   - a unified interface over a *list* of LLM servers.
+> - The seventh round (2026-11-24, §5.1) deferred caching and guardrails (§10). It settled these points:
+>   - the lease rules;
+>   - eviction points;
+>   - fallbacks;
+>   - shedding;
+>   - **multilevel prioritisation**.
 >
-> - the seventh round (2026-11-24, §5.1) settled the lease rules, eviction points, fallbacks, shedding and
->   **multilevel prioritisation**, and deferred caching and guardrails (§10).
->
-> The operator plans to present and develop the idea at a hackathon; §8 compares it with prior art.
-> **§9 is the consolidated decision record, with the reasoning behind each decision.**
+> The operator plans to present and develop the idea at a hackathon. §8 compares the idea with prior art.
+> **§9 collects every decision in one record, with the reasoning behind each decision.**
 >
 > The **eighth round** (2026-11-24, §5.1) did several things:
 > - replaced the user/agent split with one **per-client priority** (1–100, default 50);
-> - settled the queue TTL, the lease defaults to be configured, OAuth2 + API keys, and v1 dashboards;
+> - settled the queue TTL, and lease defaults that can be configured;
+> - chose OAuth2 + API keys for authentication;
+> - put the dashboards into v1;
 > - deferred ACE MCP and power measurement to v2 (§10).
 >
 > §5.5 proposes default values, and §11 proposes names.
@@ -59,20 +76,20 @@
 > - defined "model card" as the server's own enriched record;
 > - put pre-seeded static power values into v1;
 > - accepted §5.5's defaults;
-> - moved benefit-driven mid-session switching to v2, to be designed for now;
+> - moved benefit-driven mid-session switching to v2, and v1 is designed to allow it later;
 > - chose the name **DEALER + DECK**.
 >
-> The **tenth round** (2026-11-24) brought the ACE link into v1: ACE results are pre-seeded into the
-> enriched model cards, and only the *live* MCP integration stays in v2.
+> The **tenth round** (2026-11-24) brought the link to ACE into v1. ACE results are pre-seeded into the
+> enriched model cards. Only the *live* MCP integration stays in v2.
 >
 > The **eleventh round** (2026-11-24) did the following:
 > - created the public repos `StrGm-AI-Ltd/dealer` and `StrGm-AI-Ltd/deck`;
-> - fixed **v0.5 as the hackathon release (2026-11-25)**, with the demo moment and a mock DECK;
-> - added ACE benchmarking DEALER's `auto` mode to the plan;
+> - chose **v0.5 as the hackathon release (2026-11-25)**, with the demo moment and a mock DECK;
+> - added to the plan that ACE benchmarks DEALER's `auto` mode;
 > - set the pitch framing.
 >
-> §13 is the release plan and scoping round, §14 the pitch and description guidance, and §15 the
-> design review summary.
+> §13 is the release plan and scoping round. §14 gives guidance for the pitch and the project description.
+> §15 summarises the design review.
 >
 > The **twelfth round** (2026-11-24, §5.1) did the following:
 > - accepted most of the review's fixes;
@@ -81,79 +98,82 @@
 > - gave **ACE runs exclusive leases** (D75);
 > - chose **time-slicing** for equal priorities.
 >
-> A consistency pass aligned older sections with the current decisions, and §0 adds a glossary. The full
+> A consistency pass updated older sections to match the current decisions. §0 adds a glossary. The full
 > review is filed as DEALER + DECK Design Review (2026-11-24).
 >
-> The **thirteenth round** (2026-11-24, §5.1) did the following:
-> - priority ≥ 90 overrides the eviction budget;
-> - the external server uses native adapters internally, behind OpenAI-compatible traffic to DEALER;
-> - the v0.5 stack is **Java 21 / Spring Boot 3**.
+> The **thirteenth round** (2026-11-24, §5.1) decided the following:
+> - Priority ≥ 90 overrides the eviction budget.
+> - The traffic between DEALER and the external server is OpenAI-compatible. Inside, the external server uses
+>   native adapters.
+> - The v0.5 stack is **Java 21 / Spring Boot 3**.
 >
-> **Published 2026-11-24, last re-exported 2026-11-25 (rounds 17–19):** a **public edition** of this note is the
-> [Design page in the dealer wiki](https://github.com/StrGm-AI-Ltd/dealer/wiki/Design). The
-> [deck wiki's Home](https://github.com/StrGm-AI-Ltd/deck/wiki) points to it.
-> - The public edition omits §12, removes the LAN IP, turns vault links into plain text and callouts
->   into GitHub alerts.
-> - **This note stays the source of truth.** The wiki copy is a manual export, so re-export it after
->   changes with `scripts/export_public.py` (its header gives the steps).
+> **Published 2026-11-24, last re-exported 2026-11-25 (rounds 17–19):** the
+> [Design page in the dealer wiki](https://github.com/StrGm-AI-Ltd/dealer/wiki/Design) is a **public edition** of
+> this note. The [deck wiki's Home](https://github.com/StrGm-AI-Ltd/deck/wiki) links to that page.
+> - The public edition doesn't include §12, and it removes the LAN IP. It turns vault links into plain text, and
+>   callouts into GitHub alerts.
+> - **This note stays the source of truth.** The wiki copy is exported by hand. After changes, export the wiki
+>   copy again with `scripts/export_public.py`. The script's header gives the steps.
 >
-> **Milestones (2026-11-24):** `v0.5` (due 2026-11-25, the hackathon), `v1` and `v2` exist in both
+> **Milestones (2026-11-24):** `v0.5`, `v1` and `v2` exist in both
 > [dealer](https://github.com/StrGm-AI-Ltd/dealer/milestones) and
-> [deck](https://github.com/StrGm-AI-Ltd/deck/milestones). Their descriptions mirror §13 / §13.0, with v1
-> marked as proposed scope.
+> [deck](https://github.com/StrGm-AI-Ltd/deck/milestones). `v0.5` is due on 2026-11-25, the day of the hackathon.
+> The milestones' descriptions match §13 / §13.0, and v1's description marks its scope as proposed.
 >
-> §4, §5.2 and §6 are analysis of that design: **proposals, not decisions**. Claims there that rest on
-> reasoning rather than a sourced fact are labelled inline.
+> §4, §5.2 and §6 analyse the operator's design, so they hold **proposals, not decisions**. Some claims there
+> rest on reasoning, not on a sourced fact. Each of those claims is labelled where it appears.
 
-The Model Provider Manager is an OpenAI-compatible gateway between LLM clients and every registered
+The Model Provider Manager is an OpenAI-compatible gateway. It sits between LLM clients and every registered
 model provider:
-- **Clients:** coding agents such as Pi now, a software factory later.
-- **Providers:** local ones (oMLX on the Mac, the BC-250 boards in their various configurations) and
-  external cloud/frontier APIs.
+- **Clients:** coding agents such as Pi now, and a software factory later.
+- **Providers:** local providers, and external cloud and frontier APIs. The local providers are oMLX on the Mac,
+  and the BC-250 boards in their various configurations.
 
-It either forwards to a model the client names, or chooses the provider and model itself. In the second
-case it keeps a session on one provider while re-checking whether that is still the right choice.
+The manager either forwards a request to the model that the client names, or chooses the provider and model
+itself. When the manager chooses, it keeps a session on one provider. While the session runs, the manager
+re-checks whether that provider is still the right choice.
 
-It is also called the "cluster manager". It refines the "cluster management / power-aware API proxy"
-item on BC-250 Todo List, and splits it in two.
+The manager is also called the "cluster manager". It refines the "cluster management / power-aware API proxy"
+item on BC-250 Todo List. It also splits that item in two.
 
 ## 0. Glossary (added 2026-11-24)
 
-Older sections use some of these terms loosely ("provider", "manager", "model"). Where they conflict,
-these meanings apply:
+Older sections use some of these terms loosely, such as "provider", "manager" and "model". If an older section
+uses a term differently, the meaning below applies:
 
 | Term | Meaning |
 |---|---|
 | **DEALER** | The router. Older text calls it "the manager", "the model provider manager" or "the router" |
-| **DECK** | The set of LLM servers DEALER federates (D26) |
-| **LLM server** (DECK server) | One server implementing the unified interface. The **local** implementation owns hardware; the **external** one fronts cloud APIs. Older text sometimes says "provider" for this. DEALER's record and each server's own settings: D206, D207 |
-| **Cloud vendor** | A company behind an external API (OpenAI, Anthropic, Google, Nebius), reached only through the external LLM server |
-| **Nebius Token Factory** | Nebius's serverless inference service for open models, with an OpenAI-compatible API. The first cloud vendor behind the external LLM server, real from v0.5 (D91, §13.1) |
-| **Model** | A model definition in DEALER's catalogue (D196): a top-level model, e.g. `Qwen3.6-35B-A3B`, with its name, optional published weights, architecture and capabilities, or a variant below it, such as a quantisation or an MTP build. Until round 42: the weights and their name only |
-| **Profile** (serving profile) | One model definition served one way on one DECK server: its context window, engine, speeds, prices and capacity (D200 to D203); it links to the most specific definition its server knows (D198). Until round 42 it held the quantisation and was the catalogue unit (D17, D112) |
-| **Model card** | An LLM server's enriched record for a model and its profiles (D61): ACE results pre-seeded in v1 (D66), static power values (D62). Since round 43 its data lives on the profiles (D203) |
-| **Worker** | One physical unit on a local server: a BC-250 board or the Mac. A profile may span several workers (D23); a DECK entity since round 43 (D202) |
-| **Client** (principal) | A USER or an AGENT that DEALER serves (D173; since round 47 there's no ORGANISATION type, D218), with logins of its own (D174). Its priority comes from its access policies (D180); D41's single client type predates this |
-| **Session** | One conversation of a client's, with an optional client session id; without one, DEALER finds it by its prompt's fingerprint (D186 to D188) |
-| **Lease** | A session's hold on a profile on an LLM server, following the lease state machine (D77); DECK's entity since round 45 (D211) |
-| **Request** | One call to one of DEALER's three APIs within a session (D193). D43's request priority was dropped in round 45 (D209) |
-| **Virtual model** | A model definition of kind VIRTUAL: a name and criteria (attributes, a minimum context window) that match real models, e.g. `auto-65k` (D197) |
+| **DECK** | The set of LLM servers that DEALER federates, that is, uses together through one interface (D26) |
+| **LLM server** (DECK server) | One server that implements the unified interface. The **local** implementation owns hardware. The **external** implementation sits in front of cloud APIs. Older text sometimes says "provider" for an LLM server. D206 covers DEALER's record of each server, and D207 covers each server's own settings |
+| **Cloud vendor** | A company behind an external API (OpenAI, Anthropic, Google, Nebius). DEALER reaches a cloud vendor only through the external LLM server |
+| **Nebius Token Factory** | Nebius's serverless inference service for open models, with an OpenAI-compatible API. It's the first cloud vendor behind the external LLM server, and it's real from v0.5 (D91, §13.1) |
+| **Model** | A model definition in DEALER's catalogue (D196): a top-level model, or a variant below a top-level model. A top-level model such as `Qwen3.6-35B-A3B` has a name and optional published weights. It also has an architecture and capabilities. Examples of a variant are a quantisation and an MTP build. Until round 42, a model was only the weights and their name |
+| **Profile** (serving profile) | One model definition served one way on one DECK server. A profile holds a context window, an engine and speeds. It also holds prices and capacity (D200 to D203). The profile links to the most specific model definition that its server knows (D198). Until round 42, a profile held the quantisation and was the unit of the catalogue (D17, D112) |
+| **Model card** | An LLM server's enriched record for a model and the model's profiles (D61). It holds static power values (D62), and ACE results that are pre-seeded in v1 (D66). Since round 43, the model card's data lives on the profiles (D203) |
+| **Worker** | One physical unit on a local server: a BC-250 board or the Mac. A profile may span several workers (D23). A worker has been a DECK entity since round 43 (D202) |
+| **Client** (principal) | A USER or an AGENT that DEALER serves (D173). Since round 47, there's no ORGANISATION type (D218). A client has logins of its own (D174). Its priority comes from its access policies (D180). D41's single client type is older than this definition |
+| **Session** | One conversation of a client's. A session may have a client session id. If the session has none, DEALER finds the session by its prompt's fingerprint (D186 to D188) |
+| **Lease** | A session's hold on a profile on an LLM server. A lease follows the lease state machine (D77). Since round 45, a lease has been DECK's entity (D211) |
+| **Request** | One call to one of DEALER's three APIs within a session (D193). Round 45 dropped D43's request priority (D209) |
+| **Virtual model** | A model definition of kind VIRTUAL, such as `auto-65k` (D197). It has a name, and criteria that match real models. The criteria are attributes and a minimum context window |
 
 ## 1. Architecture: three separate components
 
 | Component | Owns | Talks to |
 |---|---|---|
-| **Local model server** | The hardware: power, Wake-on-LAN, standby, and the BC-250 configuration. Offers **many models through one OpenAI-compatible endpoint**, and configures the hardware under the hood for whichever model is requested (§5). | Serves the manager, and ACE directly; publishes a capacity-aware catalogue with per-model cost, speed and limitations. |
-| **DEALER** (the router) | Client registry with priorities, dynamic model catalogue and virtual models, routing (explicit and `auto`), session stickiness, leases, the request queue. | Clients in front; **a list of LLM servers** behind, local and external, all through one unified interface (D26). Reads quality data from the servers' model cards: ACE results pre-seeded in v1 (D66), live ACE MCP in v2. |
-| **External LLM server** (DECK) | Access to cloud vendors through OpenAI-compatible endpoints (D86), with rate limits and spend caps (D24). The first vendor, real from v0.5, is Nebius Token Factory (D91, §13.1). | Serves DEALER. Publishes model cards (D54, D61). |
-| **Clients** (Pi, software factory) | The actual work. | The manager only. |
+| **Local model server** | The hardware: power, Wake-on-LAN and standby. Also the BC-250 configuration. It offers **many models through one OpenAI-compatible endpoint**. For each requested model, the server configures the hardware as an internal detail (§5). | Serves the manager, and serves ACE directly. Publishes a capacity-aware catalogue, with each model's cost, speed and limitations. |
+| **DEALER** (the router) | The client registry, with priorities. The dynamic model catalogue, with virtual models. Routing, both explicit and `auto`. Session stickiness, leases and the request queue. | Clients in front. Behind DEALER, **a list of LLM servers**: local and external, all through one unified interface (D26). DEALER reads quality data from the servers' model cards. In v1, that data is pre-seeded ACE results (D66). In v2, the data comes from the live ACE MCP. |
+| **External LLM server** (DECK) | Access to cloud vendors through OpenAI-compatible endpoints (D86), with rate limits and spend caps (D24). The first vendor is Nebius Token Factory, and it's real from v0.5 (D91, §13.1). | Serves DEALER. Publishes model cards (D54, D61). |
+| **Clients** (Pi, software factory) | The work itself. | The manager only. |
 
 > [!NOTE]
 > **Settled 2026-11-23 (third round): one endpoint, not one per setup**
-> An earlier reading of the operator's "a dedicated server for the various BC-250 setups" was that each
-> hardware setup gets its own endpoint. **The operator rejected it.** There is one local model server with
-> one OpenAI-compatible endpoint offering different models, and the hardware setup is an internal detail
-> the server chooses per requested model. See §5.
+> The operator's words were "a dedicated server for the various BC-250 setups". An earlier reading of those words
+> was that each hardware setup gets its own endpoint. **The operator rejected that reading.**
+>
+> There is one local model server, with one OpenAI-compatible endpoint that offers different models. The hardware
+> setup is an internal detail, which the server chooses for each requested model. See §5.
 
 ## 2. The operator's design (decided 2026-11-23)
 
@@ -998,123 +1018,132 @@ Chosen: **(B)** (D88).
 
 | # | Decision | Status |
 |---|---|---|
-| 1 | How the manager identifies a session | **Decided 2026-11-23 (fourth round): the session header is required.** Identity = (principal, header). The prefix hash is only a compaction signal. This replaces the second-round "header + hash, or the hash alone" (§4.1). *Superseded in round 41: the header is optional, and a request without one is matched by its prompt's fingerprint (D187, D188)* |
-| 1a | How "required" works in practice | **Decided 2026-11-23 (sixth round): the recommended defaults.** That is: reject header-less requests with a `400` in both modes; the name is `X-Session-Id`; the value is unique per session, opaque, length-limited and scoped to the principal; Pi sends it through a `before_provider_headers` extension (§4.1) |
-| 2 | Whether `auto` is local-only by default | **Decided 2026-11-23: no.** Routing is driven by attributes and cost; a local provider's cost is derived from the electricity price (§4.9) |
-| 2a | Optional egress restriction per key or per session | **Decided 2026-11-24 (D79):** external routing (including through fallbacks) is configurable per client on DEALER, and **disabled by default** |
-| 3 | When switching may happen | **Decided 2026-11-23:** at compaction and task boundaries, in most cases |
-| 3a | Which mid-session exceptions are allowed | **Decided:** the forced cases are in v1 (seventh round). **Benefit-driven switches go to v2,** with v1 designed for them (D64) |
-| 4 | One endpoint per hardware setup, or one server for all? | **Decided 2026-11-23: one local model server** with one OpenAI-compatible endpoint and a capacity-aware catalogue. It configures the hardware per requested model (§5.1) |
+| 1 | How the manager identifies a session | **Decided 2026-11-23 (fourth round): the session header is required.** Identity = (principal, header). The prefix hash is only a compaction signal. This decision replaces the second round's answer, "header + hash, or the hash alone" (§4.1). *Superseded in round 41: the header is optional, and a request without a header is matched by its prompt's fingerprint (D187, D188)* |
+| 1a | How "required" works in practice | **Decided 2026-11-23 (sixth round): the recommended defaults.** In both modes, a request without the `X-Session-Id` header is rejected with a `400`. The header's value is opaque and unique per session. The value is also length-limited, and scoped to the principal. Pi sends the header through a `before_provider_headers` extension (§4.1) |
+| 2 | Whether `auto` is local-only by default | **Decided 2026-11-23: no.** Attributes and cost drive routing. A local provider's cost comes from the electricity price (§4.9) |
+| 2a | Optional egress restriction (local-only routing) per key or per session | **Decided 2026-11-24 (D79):** external routing is configurable per client on DEALER, and **disabled by default**. The setting also covers external routing through fallbacks |
+| 3 | When switching may happen | **Decided 2026-11-23:** in most cases, at compaction and task boundaries |
+| 3a | Which mid-session exceptions are allowed | **Decided:** the forced cases are in v1 (seventh round). **Benefit-driven switches go to v2,** and v1 is designed for them (D64) |
+| 4 | One endpoint per hardware setup, or one server for all? | **Decided 2026-11-23: one local model server** with one OpenAI-compatible endpoint and a capacity-aware catalogue. The server configures the hardware for each requested model (§5.1) |
 | 4a | Is a catalogue entry a model or a serving profile (weights + quant + engine + topology + context)? | **Decided 2026-11-23 (sixth round): profiles.** ACE pins exact profiles (§5.2, item 1) |
-| 4b | Does the Mac (oMLX, llama.cpp Metal) join the same server's pool, e.g. for the "2× + Mac" configuration? | **Decided 2026-11-23 (sixth round): yes.** Open sub-point: an "in use by the operator" state, since the Mac is also the workstation (§5.1) |
-| 4c | Leases, readiness states and the preemption policy | **Decided:** the lease rules (rounds 7–9), the §5.5 defaults (D63), a per-client lease cap with contended reclaim (D76), the lease state machine (D77), exclusive ACE leases (D75), and priority ≥ 90 overriding the eviction budget (D88) |
-| 4d | What a concurrency attribute contains | **Superseded (sixth round):** each local worker serves one session at a time, so a server's available concurrency = its free workers (§5.1) |
-| 4e | What the external provider publishes in place of limits | **Decided:** the same interface; rate limits plus spend caps; the router doesn't measure external speeds, and the external server provides model-card information when ACE has none (D54) |
-| 4f | The quality prior for external models | **Decided 2026-11-23 (sixth round):** the external LLM server asks ACE and falls back to official benchmarks; the router trusts leaderboard positions less than ACE data |
-| 4g | The interface between the manager and LLM servers | **Decided 2026-11-24:** the core idea (D53). For v0.5, both APIs are defined first as OpenAPI documents, shown in Swagger UI, with generated clients (D99, §13.2: dealer#35, dealer#38) |
-| 5 | How the manager reaches ACE's stats | **Decided (tenth round):** in v1, ACE results are pre-seeded into the enriched model cards as a static snapshot (D66). In v2, the live ACE MCP integration (issue #62). *Fact:* ACE has no MCP server yet |
-| 6 | How cost, quality and time are weighed against each other | **Deferred by the operator (2026-11-24):** define later; open |
-| 7 | Measuring power draw per setup | **Decided:** measurement in v2; v1 uses static power values pre-seeded per profile (D62) |
-| 8 | The authentication mechanism | **Decided 2026-11-24: OAuth2 and API keys;** no user/agent distinction (D41, D50) |
-| 9 | Request urgency | **Decided:** per-client priority 1–100 (default 50) evicts; per-request priority 1–100 (default 50) only orders a client's own queue; client priority always takes precedence; the §5.5 thresholds (D59, D60, D63) |
-| 10 | Where the queue lives | **Decided (sixth and seventh rounds):** the queue lives in the router, and the lowest priorities get a `429` under overload |
-| 11 | Hackathon positioning | **Decided:** the name DEALER + DECK (D65); the framing "infrastructure for agent fleets"; pitch the combination and name the prior art (D71, §14) |
-| 12 | Retries, fallbacks and budget fallback | **Decided:** the two fallbacks (round 7), now subject to the per-client external-routing setting (D79). The details are deferred to implementation (D52) |
+| 4b | Does the Mac (oMLX, llama.cpp Metal) join the same server's pool, as in the "2× + Mac" configuration? | **Decided 2026-11-23 (sixth round): yes.** One sub-point is still open: an "in use by the operator" state. The Mac needs that state because the Mac is also the workstation (§5.1) |
+| 4c | Leases, readiness states and the preemption policy | **Decided:** the lease rules (rounds 7–9) and the §5.5 defaults (D63). Each client has a lease cap, and a lease can be reclaimed once someone is waiting for it (D76). Leases follow the lease state machine (D77), and ACE leases are exclusive (D75). Priority ≥ 90 overrides the eviction budget (D88) |
+| 4d | What a concurrency attribute contains | **Superseded (sixth round):** each local worker serves one session at a time. So a server's available concurrency = its free workers (§5.1) |
+| 4e | What the external provider publishes in place of limits | **Decided:** the same interface, with rate limits plus spend caps. The router doesn't measure external speeds. When ACE has no information on a model, the external server provides the model-card information (D54) |
+| 4f | The quality prior for external models | **Decided 2026-11-23 (sixth round):** the external LLM server asks ACE first. If ACE has no data, the server uses official benchmarks instead. The router trusts leaderboard positions less than ACE data |
+| 4g | The interface between the manager and LLM servers | **Decided 2026-11-24:** the core idea (D53). For v0.5, both APIs are defined first as OpenAPI documents. Swagger UI shows the documents, and the clients are generated from the documents (D99, §13.2: dealer#35, dealer#38) |
+| 5 | How the manager reaches ACE's stats | **Decided (tenth round):** in v1, ACE results are pre-seeded into the enriched model cards as a static snapshot (D66). In v2, the manager uses the live ACE MCP integration (issue #62). *Fact:* ACE has no MCP server yet |
+| 6 | How cost, quality and time are weighed against each other | **Deferred by the operator (2026-11-24):** to be defined later, so still open |
+| 7 | Measuring power draw per setup | **Decided:** measurement comes in v2. v1 uses static power values, pre-seeded for each profile (D62) |
+| 8 | The authentication mechanism | **Decided 2026-11-24: OAuth2 and API keys;** authentication treats users and agents alike (D41, D50) |
+| 9 | Request urgency | **Decided:** a per-client priority of 1–100 (default 50) evicts. A per-request priority of 1–100 (default 50) only orders a client's own queue. Client priority always ranks above request priority. The thresholds are those of §5.5 (D59, D60, D63) |
+| 10 | Where the queue lives | **Decided (sixth and seventh rounds):** the queue lives in the router. Under overload, the requests with the lowest priorities get a `429` |
+| 11 | Hackathon positioning | **Decided:** the name DEALER + DECK (D65), and the framing "infrastructure for agent fleets". The pitch presents the combination and names the prior art (D71, §14) |
+| 12 | Retries, fallbacks and budget fallback | **Decided:** the two fallbacks (round 7). The per-client setting for external routing now applies to both fallbacks (D79). The details will be decided during implementation (D52) |
 | 13 | Observability and spend dashboards (§8.2, item 6) | **Decided 2026-11-24: in v1** (D55) |
 | 14 | Response caching and guardrails | **Decided 2026-11-24: not in v1, planned for later** (§10) |
-| 15 | Release scoping: v0.5 / v1 / v2 / later | **v0.5 decided:** 6 hours of hackathon work (D73): a local DECK stub (D83) and, since round 14, a real external DECK server on Nebius Token Factory (D91). The cut is in §13.0–§13.1. **v1 and later still proposed**, awaiting confirmation |
-| 16 | The review's HIGH findings (§15) | **Decided (rounds 12–13):** SA1 (D74), SA2 (D75), SA3 (D76, D84), SA4 (D88), SA5 (D77), SA6 (D78), SA8 (D79), SA11 (D83), AI1/AI4/AI9 (corrections), AI2 (D80), AI3 (D81), AI5 (D82), CC1/CC2 (consistency pass, §0). Open: the remaining MEDIUM/LOW items (SA7, SA9, SA10, AI6–AI8, AI10) |
-| 17 | Equal priorities contending for one profile | **Decided 2026-11-24: time-slice** (D84), through the contended-lease reclaim rule (D76) |
-| 18 | Does the eviction budget give way to priority ≥ 90? | **Decided 2026-11-24 (D88):** yes. Priority ≥ 90 overrides the eviction budget (option B, §5.5) |
-| 19 | API dialect for cloud vendors | **Decided 2026-11-24:** OpenAI-compatible between DEALER and the external server (D86), with native adapters inside the external server where needed, Anthropic first (D89). v1 can start OpenAI-compatible only |
+| 15 | Release scoping: v0.5 / v1 / v2 / later | **v0.5 decided:** 6 hours of hackathon work (D73). The work covers a local DECK stub (D83). Since round 14, the work also covers a real external DECK server on Nebius Token Factory (D91). The cut is in §13.0–§13.1. **v1 and later still proposed**, and still waiting for confirmation |
+| 16 | The review's HIGH findings (§15) | **Decided (rounds 12–13):** SA1 (D74), SA2 (D75), SA3 (D76, D84) and SA4 (D88). Also SA5 (D77), SA6 (D78), SA8 (D79) and SA11 (D83). Also AI1/AI4/AI9 (corrections), AI2 (D80), AI3 (D81), AI5 (D82), and CC1/CC2 (consistency pass, §0). Open: the remaining MEDIUM/LOW items (SA7, SA9, SA10, AI6–AI8, AI10) |
+| 17 | Equal priorities contending for one profile | **Decided 2026-11-24: time-slice** (D84), through the reclaim rule for contended leases (D76) |
+| 18 | Does priority ≥ 90 override the eviction budget? | **Decided 2026-11-24 (D88):** yes. Priority ≥ 90 overrides the eviction budget (option B, §5.5) |
+| 19 | API dialect for cloud vendors | **Decided 2026-11-24:** OpenAI-compatible between DEALER and the external server (D86). Inside the external server, native adapters are added where needed, starting with Anthropic (D89). v1 can start with only the OpenAI-compatible dialect |
 | 20 | v0.5 tech stack | **Decided 2026-11-24 (D90): Java 21 / Spring Boot 3** |
-| 21 | Hackathon requirement: Nebius Token Factory | **Decided 2026-11-24 (D91):** Nebius Token Factory is a provider behind the external DECK server, real in v0.5. **The implementation (D92–D98, §13.1):** the operator confirmed D92, D94–D96 and D98 in round 16; D93 was reframed as D105, which D121 supersedes; D97 is still a proposal |
+| 21 | Hackathon requirement: Nebius Token Factory | **Decided 2026-11-24 (D91):** Nebius Token Factory is a provider behind the external DECK server, and it's real in v0.5. **The implementation (D92–D98, §13.1):** in round 16, the operator confirmed D92, D94–D96 and D98. D93 was reframed as D105, and D121 supersedes D105. D97 is still a proposal |
 
-**LATER:** the software-factory idea, which will become a second client. **Naming:** decided, DEALER + DECK (D65).
+**LATER:** the software-factory idea. The software factory will become a second client. **Naming:** decided, DEALER + DECK (D65).
 
 ## 8. Prior art, and where this design stands out (researched 2026-11-23)
 
-The operator plans to present and develop this idea at a hackathon, where judges favour original ideas.
-This comparison comes from about 18 web searches on 2026-11-23; the sources are in §8.4. It isn't
-exhaustive, so originality claims below say "not found", never "doesn't exist". Vendor performance
-claims are left out.
+The operator plans to present and develop this idea at a hackathon. Hackathon judges favour original ideas.
+
+This comparison comes from about 18 web searches on 2026-11-23, and §8.4 lists the sources. The comparison isn't
+complete, so the claims of originality below say "not found", never "doesn't exist". The comparison leaves out
+vendors' claims about their performance.
 
 ### 8.1 What exists
 
 | Project | What it does | Overlap with this design | Not found in it |
 |---|---|---|---|
-| **LiteLLM proxy** | An OpenAI-compatible gateway over many providers. Router with load balancing (e.g. least-busy), retries, cooldowns and fallbacks. Virtual keys with budgets, rate limits and model access. Budget-exhausted fallback. A beta priority queue (`x-litellm-priority`) | Multi-provider gateway, per-key policy, priorities | A hardware layer: deployments are static endpoints, with no readiness or reconfiguration |
-| **OpenRouter** | Hosted. Provider routing by price, throughput or latency; `max_price`; fallbacks. `openrouter/auto` picks a model per prompt; Auto Exacto ranks providers by tool-call quality | Cost- and speed-aware routing; an auto mode | Local hardware: it's cloud-only and hosted |
-| **Portkey** | A gateway with conditional routing, fallbacks, retries, load balancing, simple and semantic caching, guardrails, budgets (some paid) | Gateway features | A hardware layer |
-| **RouteLLM** (ICLR 2025), **Not Diamond**, Martian, Unify | Learned per-query routing between models. Not Diamond trains a custom router on *your own* eval data | The "quick decision model"; eval-informed routing | Session-level decisions, switching cost, hardware |
-| **vLLM Semantic Router** | Classifies intent and routes to a model (e.g. reasoning vs. non-reasoning), using signal-decision rules | Content-based routing | Hardware, and a cost of switching |
-| **llm-d** / **Gateway API Inference Extension** | Kubernetes. A prefix-cache-aware endpoint picker plus a queue-depth scorer; breaks affinity when a warm pod is much slower. Flow control with priority/criticality, shedding the lowest priority (429/503) under saturation | Cache-aware stickiness; priority queues | Switching between *different* models; it schedules homogeneous vLLM replicas in a datacenter |
-| **NVIDIA Dynamo** | A KV-aware router; a Planner that scales prefill and decode workers; disaggregated serving with KV transfer (NIXL) | KV-aware routing; capacity planning | Consumer hardware (it targets datacenter GPUs) |
-| **AIBrix** | An Envoy gateway; prefix-cache routing strategies; an LLM-specific autoscaler; KV event sync | As for llm-d | As for llm-d |
-| **Llumnix** (OSDI '24) | Live-migrates running requests, with their KV state, between instances, including for priority | Rescheduling and eviction by priority | Reconfiguring hardware for a *different* model; it moves KV state between identical instances |
-| **llama-swap**; **llama.cpp router mode** | One OpenAI endpoint that loads or swaps local models on demand by `model`. llama-swap adds groups and TTL unloading; llama.cpp's mode adds `--models-dir`, LRU eviction and `--models-max` (experimental) | The local server's single endpoint and on-demand loading | Multi-board layouts; a catalogue contract upward (cost, readiness, limitations) |
-| **GPUStack** | A cluster manager pooling Mac (Metal), Linux and Windows GPUs; auto-schedules models to workers; multi-node distributed inference | A heterogeneous pool including Macs; scheduling | Per-request reconfiguration; a cost/readiness contract with an upstream router; urgency-driven eviction |
-| **exo**; **LocalAI federated** | exo: peer-to-peer distributed inference across mixed devices, with memory-weighted partitioning. LocalAI: peer-to-peer load balancing across instances (one model, experimental) | Pooling local hardware | Router-level cost and quality decisions |
-| Energy-aware routing research (energy-per-token routing, GreenServ, carbon-aware routing) | Datacenter routing that weighs energy or carbon | Electricity-derived cost | Using local electricity price per token as a routing cost; the research is about datacenters |
-| **Pi router extensions** (`pi-triage-router`, `pi-model-auto`, `pi-shift-router`, `pi-auto-router`, …) | Client-side model pickers *inside Pi*. `pi-triage-router`: a classifier sorts each request by category and complexity, then a deterministic benchmark-and-price policy (OpenRouter benchmark data) picks the model; requests outside the agent loop go to the cheapest eligible model | Per-request model choice from benchmarks + price, in the same ecosystem as this design's first client | Server-side, multi-client routing; hardware; priorities; leases |
-| **NVIDIA NeMo Switchyard** | A Rust proxy/library: routes across providers, converts between OpenAI and Anthropic APIs, records metrics. A *stage router* reads conversation signals (tool results, errors) to decide most turns without an extra model call; an *escalation router* starts cheap and escalates when a judge flags an answer | Mid-session re-evaluation from conversation signals (cf. D4's every-Nth-request check) | Hardware; capacity; priorities |
-| **LLMRouter** (ulab-uiuc), **Plano** (Katanemo / DigitalOcean) | LLMRouter: a library of 16+ routers (KNN, LLM-based) over OpenAI-compatible servers. Plano: a proxy classifying intent with small models | Per-request model choice | Hardware; sessions; priorities |
+| **LiteLLM proxy** | An OpenAI-compatible gateway over many providers. A router with retries, cooldowns, fallbacks and load balancing, for example least-busy. Virtual keys with budgets, rate limits and model access. A fallback when a budget runs out. A beta priority queue (`x-litellm-priority`) | Multi-provider gateway, per-key policy, priorities | A hardware layer. Its deployments are static endpoints, with no readiness or reconfiguration |
+| **OpenRouter** | A hosted service. It routes to providers by price, throughput or latency, and offers `max_price` and fallbacks. `openrouter/auto` picks a model for each prompt. Auto Exacto ranks providers by the quality of their tool calls | Cost- and speed-aware routing; an auto mode | Local hardware. OpenRouter is cloud-only and hosted |
+| **Portkey** | A gateway with conditional routing, fallbacks, retries and load balancing. It also has simple and semantic caching, guardrails and budgets. Some of these features are paid | Gateway features | A hardware layer |
+| **RouteLLM** (ICLR 2025), **Not Diamond**, Martian, Unify | Learned routing between models, for each query. Not Diamond trains a custom router on *your own* eval data | The "quick decision model"; eval-informed routing | Session-level decisions, switching cost, hardware |
+| **vLLM Semantic Router** | Classifies a request's intent, then routes the request to a model with signal-decision rules. For example, it chooses between a reasoning and a non-reasoning model | Content-based routing | Hardware, and a cost of switching |
+| **llm-d** / **Gateway API Inference Extension** | Runs on Kubernetes. Has an endpoint picker that is aware of the prefix cache, plus a scorer for queue depth. It breaks affinity when a warm pod is much slower. Its flow control uses priority or criticality, and sheds the lowest priority (429/503) under saturation | Cache-aware stickiness; priority queues | Switching between *different* models. It schedules identical vLLM replicas in a datacenter |
+| **NVIDIA Dynamo** | A KV-aware router. A Planner that scales prefill and decode workers. Disaggregated serving, with KV transfer (NIXL) | KV-aware routing; capacity planning | Consumer hardware. Dynamo targets datacenter GPUs |
+| **AIBrix** | An Envoy gateway, with strategies for prefix-cache routing. An autoscaler built for LLMs. KV event sync | The same as llm-d | The same as llm-d |
+| **Llumnix** (OSDI '24) | Live-migrates running requests between instances, with their KV state. Priority can also be a reason to migrate a request | Rescheduling and eviction by priority | Reconfiguring hardware for a *different* model. Llumnix moves KV state between identical instances |
+| **llama-swap**; **llama.cpp router mode** | One OpenAI endpoint that loads or swaps local models on demand, by the request's `model`. llama-swap adds groups and unloading after a TTL. llama.cpp's mode adds `--models-dir`, LRU eviction and `--models-max` (experimental) | The local server's single endpoint and on-demand loading | Multi-board layouts. A catalogue contract upward, with cost, readiness and limitations |
+| **GPUStack** | A cluster manager that pools Mac (Metal), Linux and Windows GPUs. It schedules models to workers automatically. It also runs distributed inference across several nodes | A mixed pool that includes Macs; scheduling | Reconfiguration for each request. A contract for cost and readiness with an upstream router. Eviction driven by urgency |
+| **exo**; **LocalAI federated** | exo: peer-to-peer distributed inference across mixed devices, with partitioning weighted by memory. LocalAI: peer-to-peer load balancing across instances (one model, experimental) | Pooling local hardware | Cost and quality decisions at the router level |
+| Energy-aware routing research (energy-per-token routing, GreenServ, carbon-aware routing) | Datacenter routing that weighs energy or carbon | A cost derived from electricity | Using the local electricity price per token as a routing cost. The research is about datacenters |
+| **Pi router extensions** (`pi-triage-router`, `pi-model-auto`, `pi-shift-router`, `pi-auto-router`, …) | Client-side model pickers *inside Pi*. In `pi-triage-router`, a classifier sorts each request by category and complexity. Then a deterministic policy picks the model from benchmarks and price (OpenRouter benchmark data). Requests outside the agent loop go to the cheapest eligible model | Model choice for each request, from benchmarks + price. It's in the same ecosystem as this design's first client | Server-side, multi-client routing; hardware; priorities; leases |
+| **NVIDIA NeMo Switchyard** | A Rust proxy and library. It routes across providers, converts between OpenAI and Anthropic APIs, and records metrics. A *stage router* decides most turns from conversation signals (tool results, errors), without an extra model call. An *escalation router* starts with a cheap model. It escalates when a judge flags an answer | Re-evaluation during a session, from conversation signals. Compare D4's check on every Nth request | Hardware; capacity; priorities |
+| **LLMRouter** (ulab-uiuc), **Plano** (Katanemo / DigitalOcean) | LLMRouter: a library of 16+ routers (KNN, LLM-based) over OpenAI-compatible servers. Plano: a proxy that classifies intent with small models | Model choice for each request | Hardware; sessions; priorities |
 
 ### 8.2 Features others have that this design should consider
 
-1. *Adopted (seventh round): when the first choice is unavailable, the router may route to a costlier or slower option.* **Retries, cooldowns and fallbacks on transient provider errors** (LiteLLM, OpenRouter, Portkey).
-   This design only re-routes when a provider disappears.
-2. *Adopted (seventh round), for a stronger guarantee of compute availability.* **Fallback when a key's budget runs out** (LiteLLM). It pairs naturally with the external server's
-   spend caps.
-3. *Adopted (seventh round).* **Load-aware affinity breaking** (llm-d): stickiness gives way when the warm provider's predicted
-   latency is much worse. That's a crisp way to phrase §4.2's switch rule.
-4. *Adopted (seventh round).* **Shedding the lowest priority with an explicit 429/503 under saturation** (Gateway API Inference
-   Extension flow control), instead of an unbounded queue.
-5. *Deferred (seventh round): not in v1, planned for later (§10).* **Response caching and guardrails** (Portkey). These are probably low-value for agentic coding,
-   where cache hit rates are likely low (*inference*), but worth an explicit "not in v1".
-6. *Decided: in v1 (D55).* **Observability and spend dashboards.** Every gateway has them; this design has only the routing
-   audit log (§4.10).
+1. **Retries, cooldowns and fallbacks on transient provider errors** (LiteLLM, OpenRouter, Portkey). This design
+   re-routes only when a provider disappears. *Adopted (seventh round). When the first choice is unavailable, the
+   router may route to a costlier or slower option.*
+2. **Fallback when a key's budget runs out** (LiteLLM). The fallback fits well with the external server's spend
+   caps. *Adopted (seventh round), to make compute availability more certain.*
+3. **Load-aware affinity breaking** (llm-d): stickiness is broken when the warm provider's predicted latency is
+   much worse. llm-d's rule is a clear way to state §4.2's switch rule. *Adopted (seventh round).*
+4. **Shedding the lowest priority with an explicit 429/503 under saturation** (Gateway API Inference Extension
+   flow control). Shedding is used instead of an unbounded queue. *Adopted (seventh round).*
+5. **Response caching and guardrails** (Portkey). Both features probably have little value for agentic coding,
+   where cache hit rates are likely low (*inference*). But they're worth an explicit "not in v1". *Deferred
+   (seventh round): not in v1, planned for later (§10).*
+6. **Observability and spend dashboards.** Every gateway has them. This design has only the routing audit log
+   (§4.10). *Decided: in v1 (D55).*
 
 ### 8.3 Where this design stands out (a synthesis of the table, not a claim from any source)
 
 1. **A two-tier contract between hardware and routing.** LLM servers that own hardware publish a dynamic
-   catalogue of serving profiles: cost, speed by context, available capacity, readiness with an ETA, and each
-   profile's effect on the rest of the catalogue. One router federates many such servers, local and
-   external, through one interface. Every tool found sits on one side only:
+   catalogue of serving profiles. For each profile, the catalogue gives these details:
+   - the cost;
+   - the speed by context;
+   - the available capacity;
+   - the readiness, with an ETA (the expected time until the profile is ready);
+   - the profile's effect on the rest of the catalogue.
+
+   One router federates many of these servers through one interface. The servers can be local or external.
+   Every tool that the search found sits on one side only:
    - gateways treat providers as static endpoints;
-   - datacenter schedulers manage homogeneous replicas of one model;
+   - datacenter schedulers manage identical replicas of one model;
    - local swappers publish no contract upward.
-2. **Per-request hardware reconfiguration on consumer boards.** The server re-shapes salvaged BC-250s
-   and a Mac between "two small models" and "one large model across boards" as demand changes. GPUStack
-   and exo pool mixed hardware, but no tool found reconfigures the layout per request behind a
-   capacity-aware catalogue.
-3. **Urgency-driven eviction down through the hardware layer.** Priority queues exist (LiteLLM beta,
-   Inference Extension flow control), and Llumnix reschedules by priority. What wasn't found is this:
-   evicting an agent's lease, unloading its model and loading a bigger one across boards so that a
-   waiting human goes first.
+2. **Per-request hardware reconfiguration on consumer boards.** As demand changes, the server reconfigures
+   salvaged BC-250s and a Mac. It switches them between "two small models" and "one large model across boards".
+   GPUStack and exo pool mixed hardware. But the search found no tool that reconfigures the layout for each
+   request, behind a capacity-aware catalogue.
+3. **Urgency-driven eviction down through the hardware layer.** Priority queues exist (LiteLLM beta, Inference
+   Extension flow control), and Llumnix reschedules by priority. But the search found no tool that takes three
+   steps so that a waiting human goes first. The steps are to evict an agent's lease, unload its model, and load
+   a bigger model across boards.
 3a. **Server-side, shared, hardware-aware routing, not a per-client picker.** Pi already has several
-   client-side router extensions (`pi-triage-router` picks per request from benchmarks + price), and
-   NeMo Switchyard re-evaluates turns from conversation signals. None of them shares hardware between
-   clients, enforces priorities, or holds leases. Judges from the agent ecosystem may well know these
-   tools, so the pitch should name them and say what's different.
-4. **Routing economics at the session level.** Sessions are sticky; the cost of switching is computed
-   from the published prefill curves; switches happen at compaction and task boundaries. Prefix-cache-aware
-   routing (llm-d, Dynamo, AIBrix) picks among identical replicas per request. It never weighs moving a
+   client-side router extensions. For example, `pi-triage-router` picks a model for each request from
+   benchmarks + price. NeMo Switchyard re-evaluates turns from conversation signals. None of these tools shares
+   hardware between clients, enforces priorities, or holds leases. Judges from the agent ecosystem are likely to
+   know these tools, so the pitch should name them and say what's different.
+4. **Routing economics at the session level.** Sessions are sticky. The cost of switching is computed from the
+   published prefill curves, and switches happen at compaction and task boundaries. Prefix-cache-aware routing
+   (llm-d, Dynamo, AIBrix) picks among identical replicas for each request. Such routing never considers moving a
    session to a different model or provider.
 5. **One cost model across electricity and price lists.** Local cost comes from the electricity price and
-   measured power, cloud cost from price lists and spend caps, and the two are compared directly. The
-   energy-aware routing found targets datacenters.
-6. **Evidence-weighted quality.** The operator's own agentic-coding benchmark (ACE) outranks public
-   leaderboards, which are only a fallback. Eval-informed routing alone isn't new: Not Diamond trains
-   routers on your own evals. The distinctive part is ranking the sources by trust, plus evals built for
-   agentic coding with a specific harness.
-7. **The audience:** the local-model tinkerer on cheap hardware (Agentic Coding Evaluation (ACE)
-   §1's stated audience), not datacenter clusters.
+   measured power. Cloud cost comes from price lists and spend caps. The two costs are compared directly. The
+   energy-aware routing that the search found targets datacenters.
+6. **Evidence-weighted quality.** The operator's own agentic-coding benchmark (ACE) ranks above public
+   leaderboards, which are only a fallback. Eval-informed routing on its own isn't new: Not Diamond trains routers
+   on your own evals. The distinctive part has two pieces: the sources are ranked by trust, and the evals are
+   built for agentic coding with a specific harness.
+7. **The audience:** the local-model tinkerer on cheap hardware, not datacenter clusters. That tinkerer is the
+   audience that Agentic Coding Evaluation (ACE) §1 states.
 
-**Pitch framing (proposal):** the novelty is the **combination**: a hardware-aware local server and a
-cost- and quality-aware federating router, joined by an explicit contract. Each feature on its own has
-prior art. Claiming any single feature as new would be easy for a judge to knock down; claiming the
-combination is defensible on this evidence.
+**Pitch framing (proposal):** the novelty is the **combination**. An explicit contract joins a hardware-aware local
+server to a federating router that is aware of cost and quality. Each feature on its own has prior art. A judge
+could easily reject a claim that any single feature is new. But this evidence supports a claim that the
+combination is new.
 
 ### 8.4 Sources
 
@@ -1577,37 +1606,37 @@ Superseded decisions stay listed so the reasoning trail survives.
 
 ## 10. Memo: planned for future versions (not in v1)
 
-Decided 2026-11-24 (seventh round): these are deliberately **out of v1 but planned**, so they don't get
-lost or re-argued as omissions.
+Decided 2026-11-24 (seventh round): the features below are deliberately **out of v1 but planned**. This memo makes
+sure that they aren't lost, and that nobody raises them again as omissions.
 
 | Feature | Planned for | Why it waits | What it will need |
 |---|---|---|---|
-| **Mid-stream eviction for urgent user requests** | v2 (an explicit operator note) | v1 evicts only between requests or before the first token, because already-streamed tokens can't be taken back (§5.3) | A way to handle the half-sent response: fail it and let the agent retry, or stop streaming to agents so an abort stays invisible |
-| **Response caching** (exact and semantic) | A future version | Probably low-value for agentic coding, where requests rarely repeat (*inference, not measured*) | Prior art: Portkey's simple and semantic caching (§8.1) |
-| **Guardrails** (e.g. PII redaction) | A future version | Not needed for the v1 scope | Overlaps with data egress (§4.3): a guardrail could enforce the optional local-only policy (§7, decision 2a) |
-| **ACE MCP integration** | v2 (D56) | ACE has no MCP server yet (issue #62, labelled relevance: none, urgency: low) | Issue #62 delivered. Until then, v1 uses **ACE results pre-seeded into the model cards** as a static snapshot, refreshed by hand (D66) |
-| **Measuring power draw per setup** | v2 (D57; explicit note) | Deferred by the operator | A metering method per worker. Until then, v1's electricity-derived cost (D11) runs on configured estimates (§5.5) |
-| **Benefit-driven mid-session switching** (cheaper, stronger or lighter elsewhere) | v2 (D64) | The router can't know how long the rest of a session will be, so whether a move pays off is uncertain | v1 builds the general "move session" operation for its forced cases, with the decision as a pluggable policy, and records per-session data (tokens, re-prefill estimates, request rate) for v2's policy |
+| **Mid-stream eviction for urgent user requests** | v2 (an explicit operator note) | v1 evicts only between requests or before the first token. Tokens that are already streamed can't be taken back (§5.3) | A way to handle the half-sent response. One option: fail the response, and let the agent retry. The other option: stop streaming to agents, so that an abort stays invisible |
+| **Response caching** (exact and semantic) | A future version | Probably of little value for agentic coding, where requests rarely repeat (*inference, not measured*) | Prior art: Portkey's simple and semantic caching (§8.1) |
+| **Guardrails** (for example, PII redaction, which removes personal data) | A future version | Not needed for the v1 scope | Overlaps with data egress (§4.3). A guardrail could enforce the optional local-only policy (§7, decision 2a) |
+| **ACE MCP integration** | v2 (D56) | ACE has no MCP server yet (issue #62, labelled relevance: none, urgency: low) | Issue #62 must be delivered. Until then, v1 uses **ACE results pre-seeded into the model cards** as a static snapshot, refreshed by hand (D66) |
+| **Measuring power draw per setup** | v2 (D57; explicit note) | Deferred by the operator | A metering method for each worker. Until then, v1 computes its electricity-derived cost (D11) from configured estimates (§5.5) |
+| **Benefit-driven mid-session switching** (cheaper, stronger or lighter elsewhere) | v2 (D64) | The router can't know how long the rest of a session will be. So the router can't be sure that a move is worth its cost | v1 builds the general "move session" operation for its forced cases. The decision to move is a pluggable policy. v1 also records data for each session, for v2's policy: tokens, re-prefill estimates and request rate |
 
 ## 11. Naming: options (proposals, 2026-11-24)
 
-The operator wants a name that stands out, in the spirit of **A.C.E.** (Agentic Coding Evaluation).
-"Cluster manager" and "model provider manager" were descriptive working names. Each candidate below was
-checked with one web search for an existing LLM router or project of the same name (2026-11-24). That's
-a collision check, **not a trademark search**.
+The operator wants a name that stands out, like **A.C.E.** (Agentic Coding Evaluation). "Cluster manager" and
+"model provider manager" were descriptive working names. Each candidate below was checked with one web search on
+2026-11-24. The search looked for an existing LLM router or project of the same name. Such a search is a collision
+check, **not a trademark search**.
 
 | Name | Expansion | Why it fits | Collision check |
 |---|---|---|---|
-| **DEALER** (+ **DECK**) | DEALER: *Dynamic Engine for Allocating LLM Execution Resources*. DECK: the pool of LLM servers it deals from | The same card family as ACE: *"ACE tells you which cards win; DEALER deals them from the DECK."* A session's lease is its "hand" | No LLM router named Dealer found. Caveat: "dealer" also has a slang meaning |
-| **DEAL** | *Dynamic Execution Allocation Layer* | Shorter, same family: "ACE + DEAL" | Not separately checked |
+| **DEALER** (+ **DECK**) | DEALER: *Dynamic Engine for Allocating LLM Execution Resources*. DECK: the pool of LLM servers that DEALER deals from | The same card family as ACE: *"ACE tells you which cards win; DEALER deals them from the DECK."* A session's lease is its "hand" | No LLM router named Dealer was found. One caveat: "dealer" also has a slang meaning |
+| **DEAL** | *Dynamic Execution Allocation Layer* | Shorter, and in the same family: "ACE + DEAL" | Not checked on its own |
 | **MARSHAL** | *Model Allocation & Routing Scheduler for Heterogeneous Accelerated LLMs* | A marshal directs traffic and decides who goes first: routing plus priorities | None found |
-| **BATON** | *Broker Allocating Tasks Over Nodes* | A conductor's baton directs the players; "passing the baton" = handing a session to another server | None found |
-| ~~TRIAGE~~ | — | Fits prioritisation well | **Taken:** `pi-triage-router`, a Pi extension in this design's own ecosystem, and a 2026 arXiv paper, *Triage*, on routing SE tasks to LLM tiers |
+| **BATON** | *Broker Allocating Tasks Over Nodes* | A conductor's baton directs the players. And "passing the baton" = handing a session to another server | None found |
+| ~~TRIAGE~~ | — | Fits prioritisation well | **Taken:** by `pi-triage-router`, a Pi extension in this design's own ecosystem. Also by *Triage*, a 2026 arXiv paper on routing software engineering (SE) tasks to LLM tiers |
 | ~~SWITCHYARD~~ | — | The rail-yard metaphor (re-coupling boards) | **Taken:** NVIDIA NeMo Switchyard, an LLM routing library |
-| ~~ARBITER~~, ~~TIDE~~ | — | — | **Crowded:** several small "Arbiter" routing projects; several LLM-inference papers named TIDE |
+| ~~ARBITER~~, ~~TIDE~~ | — | — | **Crowded:** there are several small "Arbiter" routing projects, and several LLM-inference papers named TIDE |
 
-**Chosen by the operator (ninth round, 2026-11-24): DEALER + DECK.** It makes a memorable family with ACE, and it maps onto the architecture: the
-router deals from a deck of LLM servers, and ACE scores the cards.
+**Chosen by the operator (ninth round, 2026-11-24): DEALER + DECK.** The name makes a memorable family with ACE.
+It also matches the architecture: the router deals from a deck of LLM servers, and ACE scores the cards.
 
 Name-check sources: [pi-triage-router](https://pi.dev/packages/pi-triage-router?name=openrouter) · [Triage paper](https://arxiv.org/pdf/2604.07494) · [NeMo Switchyard](https://github.com/NVIDIA-NeMo/Switchyard) · [a TIDE paper](https://arxiv.org/html/2602.05145) · [an Arbiter routing project](https://dev.to/sabby3861/i-spent-ps300-on-ai-api-calls-for-a-kids-app-then-i-built-a-router-that-cut-it-to-ps40-3c2g)
 
