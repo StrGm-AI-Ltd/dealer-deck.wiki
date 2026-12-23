@@ -464,6 +464,7 @@ All of these defaults are configuration settings:
 | **Model instance** | One running copy of a model, on one worker or split across several workers. It's an inference server with an address of its own. |
 | **Model files** | The files that a worker's configuration names for a model. That's the model's GGUF file. If the GGUF file is split into shards, the model files are every shard, and the configuration names the file by its first shard. A worker holds the model files when all of them are present on its disk. |
 | **Configuration revision** | A token that a worker works out when it starts. It stands for the settings that its starts run with: the models, with their files, maximum context and arguments, and the helpers' arguments. The same settings always give the same revision. DECK compares two revisions for equality only (D426). |
+| **Refusal** | A worker's answer that it won't start a part of a profile, for a reason that the same start would meet again. DECK keeps the worker out of that profile's parts, in the role it refused. That lasts until the worker reports a changed configuration, or until DECK restarts (D423, D424, D426). An answer that the model's files are missing isn't one (D422). |
 | **Readiness** | Whether a profile is LOADED or UNLOADED. |
 | **Free leases** | How many leases of a profile the server could grant now. |
 | **Heartbeat** | DEALER's regular signal to each DECK server. It lists every lease that DEALER has on that server. |
@@ -559,8 +560,8 @@ All of these defaults are configuration settings:
   DECK uses an engine on a worker only where the deployment's record authorizes that engine too.
 - No table holds these reports. DECK keeps each worker's last report. DECK reads the reports afresh when it reconciles, and when a start takes its turn on the worker (D411).
 - DECK chooses workers for a lease from the last reports that it read. The reason is that a HELPER part needs the worker's engines, as a MAIN part needs its files.
-- A worker whose last read failed gets nothing placed on it. But the worker's last report still counts towards the offer. So one failed read doesn't take a profile out of DEALER's list (D419).
-- A report changes where new MAIN parts go, and whether a profile is offered. A report never changes an instance that's already running. A profile with an instance that can serve stays offered.
+- A worker whose last read failed gets nothing placed on it. But the worker's last report still counts towards the offer. So one failed read doesn't take a profile out of DEALER's list. DECK keeps a worker's last report for 90 seconds after its last good reading. After that, the worker counts for no profile until it reports again (D419).
+- A report changes where new MAIN parts go, and whether a profile is offered. A report never changes an instance that's already running. A profile with an instance that can serve stays offered. An instance can serve while it's planned, starting or running, on enabled workers whose reports DECK still keeps. Once a worker's report is dropped, its instances neither keep their profile offered nor take a new lease (D419, D423).
 - Suppose an instance's files have gone since the instance started. The instance goes on running, and a repeat of its start returns the instance unchanged (D423).
 - Holding the files means that they're all there. It doesn't mean that they're whole. From v0.7, DECK checks the copies that it makes (D419, D420, D422).
 - After its lease ends, an instance goes on running or starting. The next lease on its model uses the instance. DECK stops an instance when its room is needed, or when one of its workers is disabled. An instance's workers and their memory never change.
@@ -605,9 +606,9 @@ A DECK server's workers, model instances and leases form one whole. A lease's gr
 
    DECK works out a worker's free memory in two steps. First, it takes the smaller of two values: DECK's plan, and the worker's last reading of its real free memory. Then DECK takes away what's planned or starting on the worker. A worker gets nothing if it has no reading of its free memory, or no report of its models and engines (D411, D419, D421).
 
-   A worker takes one start at a time. Each start checks its part against a fresh reading of the worker's real free memory. The reason is that the engine's memory fit places a split model's layers, not DECK's plan. So a board can be fuller than the records say (D408).
+   A worker takes one start at a time. Each start checks its part against a fresh reading of the worker's real free memory. A MAIN part's start also checks a fresh report of the worker's model files. The reason for the memory check is that the engine's memory fit places a split model's layers, not DECK's plan. So a board can be fuller than the records say (D408).
 
-   If a worker falls short or gives no reading, DECK doesn't use it for that lease. The lease goes to another worker (D411). Each instance's real memory comes in v0.7 ([#434](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/434)).
+   If a worker falls short or gives no reading, DECK doesn't use it for that lease. The lease goes to another worker (D411). A worker whose files have gone isn't used for the MAIN part, but may still take a HELPER part (D419, D421). Each instance's real memory comes in v0.7 ([#434](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/434)).
 4. To make room, DECK stops instances without a lease. It stops the instance that has been unused longest first.
 5. If there still isn't room, DECK ends leases that DEALER allows it to end, in DEALER's order. DECK ends as few of those leases as it can. If even that doesn't make room, DECK refuses.
 

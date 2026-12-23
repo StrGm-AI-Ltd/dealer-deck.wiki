@@ -4096,11 +4096,16 @@ The operator had also chosen to record a case that the code already handled. Whe
 alone has refused the profile's MAIN part, DECK splits the profile's instance over the other boards (D424). A board
 that refused may still help in that split. The v0.6 model now says so, and dealer#489 tests it at the server's level.
 
-The review's other drafts for the model wait for the operator's review:
-- the kept report's expiry;
-- when an instance "can serve";
-- the files check in step 3 of a start;
-- a term for a refusal.
+The review's other drafts for the model were settled on 2026-12-23. The operator approved each, and the v0.6 model
+now states them:
+- **The kept report's expiry:** DECK keeps a worker's last report for 90 seconds after its last good reading. Then the
+  worker counts for no profile until it reports again (D419). The draft had said three failed reads; the code uses a
+  time, `report-retention`.
+- **When an instance "can serve":** while it's planned, starting or running, on enabled workers whose reports DECK
+  still keeps (D419, D423).
+- **The files check in step 3 of a start:** a MAIN part's start also reads the worker's model files again, in its turn.
+  A worker whose files have gone takes no MAIN part, but may still help (D419, D421).
+- **A term for a refusal,** with D426's end: until the worker reports a changed configuration, or DECK restarts.
 
 The diagram's move from STARTING to STOPPING is settled (2026-12-23). The first draft would have sent every failed
 start through STOPPING, to match the code. It was withdrawn, since dealer#489's review found the code wrong instead. A start
