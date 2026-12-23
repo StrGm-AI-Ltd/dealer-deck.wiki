@@ -573,7 +573,7 @@ stateDiagram-v2
   PLANNED --> [*] : its lease ends
   PLANNED --> STARTING : room free
   STARTING --> RUNNING : loaded
-  STARTING --> STOPPING : its lease has ended, its room is needed
+  STARTING --> STOPPING : its lease has ended, its room is needed, or it fails while a part may still run
   RUNNING --> STOPPING : its room is needed
   STARTING --> STOPPED : fails
   RUNNING --> STOPPED : fails

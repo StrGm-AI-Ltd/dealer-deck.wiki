@@ -4100,8 +4100,13 @@ The review's other drafts for the model wait for the operator's review:
 - the kept report's expiry;
 - when an instance "can serve";
 - the files check in step 3 of a start;
-- a term for a refusal;
-- the diagram's move from STARTING to STOPPING.
+- a term for a refusal.
+
+The diagram's move from STARTING to STOPPING is settled (2026-12-23). The first draft would have sent every failed
+start through STOPPING, to match the code. It was withdrawn, since dealer#489's review found the code wrong instead. A start
+refused on an instance's only worker now ends at once, as the model's "fails" says. The operator approved one more
+reason on the move to STOPPING: "or it fails while a part may still run". That covers a failed load and a refused
+split, whose helpers ran.
 
 ## 13.74 Refusals end with the worker's configuration (eighty-sixth round, 2026-12-23)
 
