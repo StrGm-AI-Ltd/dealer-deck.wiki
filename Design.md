@@ -2,7 +2,7 @@
 # DEALER + DECK: Design
 
 > [!NOTE]
-> **Public edition of the design document, exported from the author's notes on 2026-12-22.**
+> **Public edition of the design document, exported from the author's notes on 2026-12-23.**
 > - v0.5 was built at a hackathon (§13.0–§13.4) and released as `v0.5.0` and `v0.5.1`; the work since
 >   then is recorded per round from §13.5 on. The backlog is tracked in the repo's issues and on the [project board](https://github.com/orgs/StrGm-AI-Ltd/projects/4) (§16).
 > - References to other notes (e.g. "BC-250 LLM Inference Benchmarks §6j") point to the author's private
@@ -1604,6 +1604,7 @@ Superseded decisions stay listed so the reasoning trail survives.
 | D423 | 2026-12-19 / 81, amended in 84 | A worker that refuses to start an instance of a profile for a reason the same start would meet again, such as a model its configuration doesn't name or more context than the model's maximum there, is kept out of that profile until DECK restarts; the profile goes to its other workers, or is hidden when none is left (dealer#410). A refusal for missing model files is the exception (D422), and in the full model it doesn't count among the failures that make DECK avoid a worker either. A worker's report of its model files changes where new MAIN parts go and whether a profile is offered, never an instance already running; a profile with an instance that can serve stays offered whatever the reports say, so a new lease may use it | **operator** (chose the domain-model reviewer's drafts in the triage of dealer#466's second review round: the model pages stated D422's exception, not the rule it's an exception to; in 84, chose to keep such a profile offered) | §13.69, §13.72 |
 | D424 | 2026-12-21 / 83 | A refusal keeps a worker out of a profile's parts in the role it refused (amends D423): a refused MAIN start keeps it out of that profile's one-worker instances and MAIN parts, a refused HELPER start out of its HELPER parts, each until DECK restarts. A refusal for missing model files is still none (D422). Since a HELPER start no longer depends on the worker's configuration (D421), a refused MAIN start says nothing about the worker as a HELPER, and a split needs every helper it can get (dealer#460's third pull request) | **operator** (approved the plan's proposal on dealer#460, 2026-12-21) | §13.71 |
 | D425 | 2026-12-22 / 85 | A worker may refuse a MAIN start with `model_files_missing` after the instance's plan is recorded. The instance then ends as a whole (D416), but its lease doesn't fail. The lease moves to a new instance of the same kind, on one worker or split, as it does before the plan is recorded (D411). The worker that refused is left out of the lease's MAIN part only, since it may still help a split (D421). Every worker tried stays left out, so two workers can't pass the lease back and forth, and the lease fails once none is left. The worker isn't refused the profile (D422). The parts stop first, so that the memory they held counts for the next instance. A stop that fails leaves the instance to reconciliation, and the lease still moves or fails. D425 is the one case where a lease's instance changes after its plan is recorded | **operator** (chose "Keep #489, record D425" in the triage of the review panel on dealer#488 and #489. I had recommended dropping the move, for the exception it adds to the model) | §13.73 |
+| D426 | 2026-12-23 / 86 | A worker's refusals (D424) end when what the worker reports of its configuration revision changes, or when DECK restarts. It amends D422 and D424, which ended them only at DECK's restart. The revision is a token for the settings that a start runs with. Those are the worker's models, each with its file, maximum context and arguments, and its helpers' arguments. The worker works it out once, when it starts, and reports it in `GET /status` (worker API 0.5.0, where it's required). Its form is opaque: DECK compares two revisions for equality only, so a later worker can change it. Any change ends the worker's refusals. That's a new revision, or a revision that appears (an upgrade) or goes (a downgrade), since only a restart of the worker changes it. A change ends all the worker's refusals, of every profile and in both roles. A refusal whose cause remains comes back at the next start there, at the cost of one more refused lease. DECK's first reading of a worker after DECK starts ends nothing. DECK keeps each worker's last revision while DECK runs, even while the worker gives no reading. The revision leaves out the worker program's version, since no refusal depends on it. Rejected: the worker's start time, since every restart would end the refusals. Also rejected: the end of a silent spell, which misses a quick restart and would end them on a network fault | **operator** (asked on dealer#488 why a refusal lasts until DECK restarts. Approved dealer#515's plan on 2026-12-22. Chose any change, an opaque token and the configuration only, in the review of dealer#524) | §13.74 |
 
 ## 10. Memo: planned for future versions (not in v1)
 
@@ -4101,6 +4102,27 @@ The review's other drafts for the model wait for the operator's review:
 - the files check in step 3 of a start;
 - a term for a refusal;
 - the diagram's move from STARTING to STOPPING.
+
+## 13.74 Refusals end with the worker's configuration (eighty-sixth round, 2026-12-23)
+
+The operator asked on dealer#488 why a refusal lasts until DECK restarts, and not until the worker changes. A
+refusal's cause is in the worker's configuration, so its end should follow that configuration (D426). The case:
+1. Board 1's worker configuration gives Qwen4 a `max-context-window` of 32,768. A profile asks for 65,536.
+2. Board 1 refuses the profile's MAIN start. DECK keeps board 1 out of that profile's MAIN parts (D424).
+3. The operator raises the limit, and restarts board 1's worker.
+4. Before D426, DECK still kept board 1 out. The refusal ended only when DECK restarted, which ends every lease on
+   every board.
+
+Now each worker reports a configuration revision in `GET /status` (worker API 0.5.0, dealer#524). When what it
+reports changes, DECK ends its refusals. The review panel on dealer#524 led to three choices by the operator:
+- **Any change ends the refusals,** including a revision that appears or goes. Only a restart of the worker changes
+  it, so an upgrade to 0.5.0 and a fix to the configuration can share one restart.
+- **The revision is an opaque token,** compared for equality only, of 1 to 64 safe characters. Workers are upgraded
+  before DECK, so a later worker can change the token's form without an older DECK failing its readings.
+- **It covers the configuration only,** not the worker program's version, since no refusal depends on that.
+
+Upgrade the workers first, then DECK. An older DECK ignores the new field. A newer DECK keeps an older worker's
+refusals until DECK restarts, or until that worker is upgraded.
 
 ## 14. Pitch and project description guidance (eleventh round, 2026-11-24)
 

@@ -459,10 +459,11 @@ All of these defaults are configuration settings:
 | Term | Meaning |
 |---|---|
 | **DECK server** | A server that runs models. A LOCAL server is on the boards. An EXTERNAL server is in front of Nebius. |
-| **Worker** | One board of the LOCAL server, with a program that starts and stops inference servers when DECK asks. The program has a key of its own. The worker's configuration names the models that the worker runs itself, with their model files. It names each model by the name that a LOCAL profile keeps as its upstream model name (D403). The worker reports which of those models it holds, and the engines that it runs (D419, D421). |
+| **Worker** | One board of the LOCAL server, with a program that starts and stops inference servers when DECK asks. The program has a key of its own. The worker's configuration names the models that the worker runs itself, with their model files. It names each model by the name that a LOCAL profile keeps as its upstream model name (D403). The worker reports which of those models it holds, the engines that it runs, and its configuration revision (D419, D421, D426). |
 | **Model profile** | One model definition served one way on one server. |
 | **Model instance** | One running copy of a model, on one worker or split across several workers. It's an inference server with an address of its own. |
 | **Model files** | The files that a worker's configuration names for a model. That's the model's GGUF file. If the GGUF file is split into shards, the model files are every shard, and the configuration names the file by its first shard. A worker holds the model files when all of them are present on its disk. |
+| **Configuration revision** | A token that a worker works out when it starts. It stands for the settings that its starts run with: the models, with their files, maximum context and arguments, and the helpers' arguments. The same settings always give the same revision. DECK compares two revisions for equality only (D426). |
 | **Readiness** | Whether a profile is LOADED or UNLOADED. |
 | **Free leases** | How many leases of a profile the server could grant now. |
 | **Heartbeat** | DEALER's regular signal to each DECK server. It lists every lease that DEALER has on that server. |
@@ -523,11 +524,19 @@ All of these defaults are configuration settings:
   - the server's active workers could run the profile;
   - the MAIN part could go on one of those workers that holds the model files.
 - Sometimes a worker refuses to start an instance of a profile, for a reason that the same start would meet again. One example is a model that the worker's configuration doesn't name. Another example is more context than the model's maximum on that worker.
-- A worker that refuses in this way is kept out of that profile's parts in the role that it refused, until DECK restarts:
+- A worker that refuses in this way is kept out of that profile's parts in the role that it refused:
   - a refused MAIN start keeps the worker out of the profile's one-worker instances and MAIN parts;
   - a refused HELPER start keeps the worker out of the profile's HELPER parts.
 
   The profile then goes to its other workers. If no worker is left, the profile is hidden (D423, D424, [#410](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/410)).
+- A worker's refusals end in two cases (D426, [#515](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/515)):
+  - DECK restarts;
+  - what the worker reports of its configuration revision changes. That's a new revision, or a revision that appears or goes. Only a restart of the worker changes it.
+
+  Such a refusal's cause is usually in the worker's configuration. A fix there takes a restart of the worker, not of DECK. Example: board 1's configuration allows Qwen4 32,768 tokens of context, and a profile asks for 65,536. Board 1 refuses the profile's MAIN start. The operator raises the limit and restarts board 1's worker. Board 1 then takes the profile's MAIN parts again, and no other lease ends.
+- A change ends all the worker's refusals, of every profile and in both roles. A refusal whose cause remains comes back at the next start there, and DEALER places that start's lease again.
+- A worker that reports no revision keeps its refusals until DECK restarts, or until it reports one. A worker older than worker API 0.5.0 is such a worker.
+- DECK keeps each worker's last revision until DECK restarts, even while the worker gives no readings. So a worker can be off for a long time, and still have its refusals end when it comes back with a changed configuration.
 - On the EXTERNAL server, a profile has an optional maximum concurrency.
 - Readiness and free leases are worked out while the server runs. Free leases assume that only that profile is taken. Whenever DECK grants or ends a lease, it sends new numbers of free leases. DEALER treats those numbers as estimates, and DECK makes the final decision.
 - Disabling a profile or a worker ends its leases once their current answers finish. v0.6 ends the leases at once, which cuts the answers in progress. Letting the answers finish is [#424](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/424) (v0.7). In v0.6, a deployment migration disables a worker. The migration is applied when DECK restarts, and the restart ends every answer anyway.
@@ -542,9 +551,10 @@ All of these defaults are configuration settings:
 - An instance can lose a part at its start, or later. Either way, the whole instance ends. DECK stops the parts that are left, the MAIN part first. The next lease starts a fresh instance (D416).
 - A MAIN part reads its model files, so it starts only on a worker that holds them. Otherwise, the worker refuses the MAIN part. This refusal is unlike the worker's other refusals: it doesn't keep the worker out of the profile. The reason is that a copy of the files removes the cause of the refusal (D422).
 - A HELPER gets its share of the model over the link from the MAIN part. So a HELPER needs only a worker that runs the model's engine (D421).
-- Each worker's program reports two things:
+- Each worker's program reports three things:
   - the models in its configuration, each with the state of the model's files. The state is present or missing. A later worker may add states, and DECK reads a state that it doesn't know as missing;
-  - the engines that the worker runs. DECK ignores an engine that DECK doesn't know. A worker from before engines were reported runs none.
+  - the engines that the worker runs. DECK ignores an engine that DECK doesn't know. A worker from before engines were reported runs none;
+  - its configuration revision. A worker from before worker API 0.5.0 reports none (D426).
 
   DECK uses an engine on a worker only where the deployment's record authorizes that engine too.
 - No table holds these reports. DECK keeps each worker's last report. DECK reads the reports afresh when it reconciles, and when a start takes its turn on the worker (D411).
