@@ -459,7 +459,7 @@ All of these defaults are configuration settings:
 | Term | Meaning |
 |---|---|
 | **DECK server** | A server that runs models. A LOCAL server is on the boards. An EXTERNAL server is in front of Nebius. |
-| **Worker** | One board of the LOCAL server, with a program that starts and stops inference servers when DECK asks. The program has a key of its own. The worker's configuration names the models that the worker runs itself, with their model files. It names each model by the name that a LOCAL profile keeps as its upstream model name (D403). The worker reports which of those models it holds, the engines that it runs, its configuration revision, and whether its link is up (D419, D421, D426, D429). |
+| **Worker** | One board of the LOCAL server, with a program that starts and stops inference servers when DECK asks. The program has a key of its own. The worker's configuration names the models that the worker runs itself, with their model files. It names each model by the name that a LOCAL profile keeps as its upstream model name (D403). The worker reports which of those models it holds, the engines that it runs and its configuration revision (D419, D421, D426). It also reports whether its link is up (D429). |
 | **Model profile** | One model definition served one way on one server. |
 | **Model instance** | One running copy of a model, on one worker or split across several workers. It's an inference server with an address of its own. |
 | **Model files** | The files that a worker's configuration names for a model. That's the model's GGUF file. If the GGUF file is split into shards, the model files are every shard, and the configuration names the file by its first shard. A worker holds the model files when all of them are present on its disk. |
