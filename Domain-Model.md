@@ -882,13 +882,14 @@ All of the following values are set in configuration:
 - Each worker's program reports these facts about the worker:
   - its GPU memory and its free memory;
   - its performance and memory bandwidth;
-  - the speed of the link that it uses for inference, which is its fastest link;
+  - the speed of the link that it uses for inference, which is its fastest link, and whether that link is up (D429);
   - how fast its drive reads models;
   - the engines that it runs;
   - the models in its configuration, with the state of their files, read from its disk when DECK asks.
 
   DECK uses the reports to choose workers and to split a model. Each part gets a planned share of the model's layers. Then the inference engine's own memory fit places the layers (D398).
 - A MAIN part reads its model files. So a MAIN part starts only on a worker that holds them. A HELPER gets its share over the link. So a HELPER needs only a worker that runs the model's engine, and the deployment's record must authorize that engine too (D419, D421).
+- A worker whose link is down takes no part in a split. It still runs instances on one worker (D429).
 - A report changes where new MAIN parts go, and whether a profile is offered. A report never changes an instance that's already running. If an instance's files have gone since it started, the instance keeps running. If its start is repeated, the repeat returns the instance unchanged (D423).
 - A worker may refuse a MAIN part because the worker lacks the part's files. Then DECK doesn't avoid the worker for that part. The refusal doesn't count among the worker's failures either (see *When something fails*). The reason is that a copy of the files lifts the refusal (D422, D423).
 - Free memory decides the workers, not where the files are. Suppose no worker that holds the files has room for the MAIN part. Then DECK copies the files to a worker that has room, rather than fail the lease. Meanwhile, the lease waits in LOADING.

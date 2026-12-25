@@ -459,12 +459,13 @@ All of these defaults are configuration settings:
 | Term | Meaning |
 |---|---|
 | **DECK server** | A server that runs models. A LOCAL server is on the boards. An EXTERNAL server is in front of Nebius. |
-| **Worker** | One board of the LOCAL server, with a program that starts and stops inference servers when DECK asks. The program has a key of its own. The worker's configuration names the models that the worker runs itself, with their model files. It names each model by the name that a LOCAL profile keeps as its upstream model name (D403). The worker reports which of those models it holds, the engines that it runs, and its configuration revision (D419, D421, D426). |
+| **Worker** | One board of the LOCAL server, with a program that starts and stops inference servers when DECK asks. The program has a key of its own. The worker's configuration names the models that the worker runs itself, with their model files. It names each model by the name that a LOCAL profile keeps as its upstream model name (D403). The worker reports which of those models it holds, the engines that it runs, its configuration revision, and whether its link is up (D419, D421, D426, D429). |
 | **Model profile** | One model definition served one way on one server. |
 | **Model instance** | One running copy of a model, on one worker or split across several workers. It's an inference server with an address of its own. |
 | **Model files** | The files that a worker's configuration names for a model. That's the model's GGUF file. If the GGUF file is split into shards, the model files are every shard, and the configuration names the file by its first shard. A worker holds the model files when all of them are present on its disk. |
+| **Link** | The direct network between the boards, and a worker's address on it. A split's parts reach each other over the link, never over the LAN. A worker's link is up only while its link address is on a network interface that is up. A loopback address, the host's address for itself, is always down (D429). |
 | **Configuration revision** | A token that a worker works out when it starts. It stands for the settings that its starts run with: the models, with their files, maximum context and arguments, and the helpers' arguments. The same settings always give the same revision. DECK compares two revisions for equality only (D426). |
-| **Refusal** | A worker's answer that it won't start a part of a profile, for a reason that the same start would meet again. DECK keeps the worker out of that profile's parts, in the role it refused. That lasts until the worker reports a changed configuration, or until DECK restarts (D423, D424, D426). An answer that the model's files are missing isn't one (D422). |
+| **Refusal** | A worker's answer that it won't start a part of a profile, for a reason that the same start would meet again. DECK keeps the worker out of that profile's parts, in the role it refused. That lasts until the worker reports a changed configuration, or until DECK restarts (D423, D424, D426). An answer that the model's files are missing, or that the worker's link is down, isn't one (D422, D429). |
 | **Readiness** | Whether a profile is LOADED or UNLOADED. |
 | **Free leases** | How many leases of a profile the server could grant now. |
 | **Heartbeat** | DEALER's regular signal to each DECK server. It lists every lease that DEALER has on that server. |
@@ -524,6 +525,8 @@ All of these defaults are configuration settings:
 - DECK offers a LOCAL profile only while both of these things are true:
   - the server's active workers could run the profile;
   - the MAIN part could go on one of those workers that holds the model files.
+
+  A link that is down doesn't change what DECK offers. DECK refuses a lease that only a split over such a link could hold, and DEALER keeps the request's place (D429).
 - Sometimes a worker refuses to start an instance of a profile, for a reason that the same start would meet again. One example is a model that the worker's configuration doesn't name. Another example is more context than the model's maximum on that worker.
 - A worker that refuses in this way is kept out of that profile's parts in the role that it refused:
   - a refused MAIN start keeps the worker out of the profile's one-worker instances and MAIN parts;
@@ -550,18 +553,20 @@ All of these defaults are configuration settings:
 - DECK starts the helpers first, and it stops the main part first. So after a restart, DECK can do both again from its own records (D402).
 - A split instance's start takes the turn of every worker that the instance goes on, always in the same order. The start holds all those workers until the MAIN part runs. The reason is that the MAIN part's load is what fills the helpers' boards (D415).
 - An instance can lose a part at its start, or later. Either way, the whole instance ends. DECK stops the parts that are left, the MAIN part first. The next lease starts a fresh instance (D416).
-- A MAIN part reads its model files, so it starts only on a worker that holds them. Otherwise, the worker refuses the MAIN part. This refusal is unlike the worker's other refusals: it doesn't keep the worker out of the profile. The reason is that a copy of the files removes the cause of the refusal (D422).
+- A MAIN part reads its model files, so it starts only on a worker that holds them. Otherwise, the worker turns the MAIN part down. This answer isn't a refusal: it doesn't keep the worker out of the profile. The reason is that a copy of the files removes the cause of the refusal (D422).
 - A HELPER gets its share of the model over the link from the MAIN part. So a HELPER needs only a worker that runs the model's engine (D421).
-- Each worker's program reports three things:
+- A split's parts reach each other over the link. So a worker whose link is down takes no part in a split: no HELPER part, and no MAIN part with helpers. It still runs instances on one worker. If DECK asks it for a split's part, the worker turns it down. DECK keeps no refusal, so the worker takes splits again once its reading says that its link is up (D429).
+- Each worker's program reports four things:
   - the models in its configuration, each with the state of the model's files. The state is present or missing. A later worker may add states, and DECK reads a state that it doesn't know as missing;
   - the engines that the worker runs. DECK ignores an engine that DECK doesn't know. A worker from before engines were reported runs none;
-  - its configuration revision. A worker from before worker API 0.5.0 reports none (D426).
+  - its configuration revision. A worker from before worker API 0.5.0 reports none (D426);
+  - whether its link is up. DECK reads a state that it doesn't know as down. It reads a worker from before worker API 0.6.0 as up (D429).
 
   DECK uses an engine on a worker only where the deployment's record authorizes that engine too.
 - No table holds these reports. DECK keeps each worker's last report. DECK reads the reports afresh when it reconciles, and when a start takes its turn on the worker (D411).
 - DECK chooses workers for a lease from the last reports that it read. The reason is that a HELPER part needs the worker's engines, as a MAIN part needs its files.
 - A worker whose last read failed gets nothing placed on it. But the worker's last report still counts towards the offer. So one failed read doesn't take a profile out of DEALER's list. DECK keeps a worker's last report for 90 seconds after its last good reading. After that, the worker counts for no profile until it reports again (D419).
-- A report changes where new MAIN parts go, and whether a profile is offered. A report never changes an instance that's already running. A profile with an instance that can serve stays offered. An instance can serve while it's planned, starting or running, on enabled workers whose reports DECK still keeps. Once a worker's report is dropped, its instances neither keep their profile offered nor take a new lease (D419, D423).
+- A report changes where new MAIN parts go, and whether a profile is offered. A report never changes an instance that's already running. A profile with an instance that can serve stays offered. An instance can serve while it's planned, starting or running, on enabled workers whose reports DECK still keeps. Once a worker's report is dropped, its instances neither keep their profile offered nor take a new lease (D419, D423). Suppose a split's worker's last reading says that its link is down. Then the split takes no new lease until a reading says that the link is up (D429).
 - Suppose an instance's files have gone since the instance started. The instance goes on running, and a repeat of its start returns the instance unchanged (D423).
 - Holding the files means that they're all there. It doesn't mean that they're whole. From v0.7, DECK checks the copies that it makes (D419, D420, D422).
 - After its lease ends, an instance goes on running or starting. The next lease on its model uses the instance. DECK stops an instance when its room is needed, or when one of its workers is disabled. An instance's workers and their memory never change.
@@ -588,7 +593,9 @@ A DECK server's workers, model instances and leases form one whole. A lease's gr
 - A session has at most one live lease on a profile.
 - A model instance serves one lease at a time.
 - A worker's live leases never need more memory than it has.
-- A lease's instance is fixed once that instance's plan is recorded. There's one exception: a worker may refuse the MAIN part for want of the model's files. Then that instance ends, and the lease moves to a new one (D425).
+- A lease's instance is fixed once that instance's plan is recorded. There are two exceptions, and in each the instance ends and the lease moves to a new one:
+  - a worker turns the MAIN part down for want of the model's files (D425);
+  - a worker turns a part of a split down because its link is down (D429).
 
 ### Choosing workers for a lease
 
@@ -596,7 +603,7 @@ A DECK server's workers, model instances and leases form one whole. A lease's gr
    - the instance that this session used last, since its cache may still hold the session's prompt;
    - or else a running instance, before one that's still starting;
    - then the instance that has been unused longest (D270).
-2. Otherwise, DECK starts another instance. The instance goes on active workers that have free memory and that run the profile's engine. Both the worker's own report and the deployment's record must say that the worker runs that engine. The instance's MAIN part goes on a worker that holds the model files (D419, D421). Only instances with a lease take up memory.
+2. Otherwise, DECK starts another instance. The instance goes on active workers that have free memory and that run the profile's engine. Both the worker's own report and the deployment's record must say that the worker runs that engine. The instance's MAIN part goes on a worker that holds the model files (D419, D421). A split's parts go only on workers whose last reading says that their link is up (D429). Only instances with a lease take up memory.
 3. DECK picks as few workers as possible. It prefers workers in this order:
    - a worker with room, before one where room must be made;
    - then the workers with the fewest model instances;
@@ -606,9 +613,9 @@ A DECK server's workers, model instances and leases form one whole. A lease's gr
 
    DECK works out a worker's free memory in two steps. First, it takes the smaller of two values: DECK's plan, and the worker's last reading of its real free memory. Then DECK takes away what's planned or starting on the worker. A worker gets nothing if it has no reading of its free memory, or no report of its models and engines (D411, D419, D421).
 
-   A worker takes one start at a time. Each start checks its part against a fresh reading of the worker's real free memory. A MAIN part's start also checks a fresh report of the worker's model files. The reason for the memory check is that the engine's memory fit places a split model's layers, not DECK's plan. So a board can be fuller than the records say (D408).
+   A worker takes one start at a time. Each start checks its part against a fresh reading of the worker's real free memory. A MAIN part's start also checks a fresh report of the worker's model files. A split's part also checks that the fresh reading says that the worker's link is up (D429). The reason for the memory check is that the engine's memory fit places a split model's layers, not DECK's plan. So a board can be fuller than the records say (D408).
 
-   If a worker falls short or gives no reading, DECK doesn't use it for that lease. The lease goes to another worker (D411). A worker whose files have gone isn't used for the MAIN part, but may still take a HELPER part (D419, D421). Each instance's real memory comes in v0.7 ([#434](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/434)).
+   If a worker falls short or gives no reading, DECK doesn't use it for that lease. The lease goes to another worker (D411). A worker whose files have gone isn't used for the MAIN part, but may still take a HELPER part (D419, D421). A worker whose link has gone down takes no part of the split (D429). Each instance's real memory comes in v0.7 ([#434](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/434)).
 4. To make room, DECK stops instances without a lease. It stops the instance that has been unused longest first.
 5. If there still isn't room, DECK ends leases that DEALER allows it to end, in DEALER's order. DECK ends as few of those leases as it can. If even that doesn't make room, DECK refuses.
 
@@ -637,7 +644,9 @@ stateDiagram-v2
 DECK works out ACTIVE and IDLE. v0.6 keeps leases in memory, so a restart of DECK loses them. That lasts until [#103](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/103) (v0.7). Until DECK's API has FAILED, DECK ends a failed lease as EVICTED ([#175](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/175), v0.7; D416). DEALER places that lease again, as it would place a failed one.
 
 - A lease's profile and provider account never change. Its instance doesn't change either, once the instance's plan is recorded. Until then, a worker that turns out to lack the room passes the lease to another worker (D411).
-- There's one exception. A worker may refuse the MAIN part because it doesn't hold the model's files, though its report said it did. Then the instance ends, and the lease moves to a new instance (D425). The worker that refused may still help in a split. Each worker that was tried stays out of the lease's MAIN part, so the lease fails when no worker is left.
+- There are two exceptions. In each, the instance ends, and the lease moves to a new instance. Each worker that was tried stays out of the parts that it turned down, so the lease fails when no worker is left:
+  - A worker turns the MAIN part down because it doesn't hold the model's files, though its report said it did (D425). That worker stays out of the lease's MAIN part only, since it may still help in a split.
+  - A worker turns a part of a split down because its link is down, though its reading said that the link was up (D429). That worker stays out of every part of the lease's next splits.
 - Only a handover changes a lease's session. The handover does so in one step, while nothing is running.
 - DEALER makes a lease's id, so acquiring with the same id again returns the same lease. Every call names the session that it expects.
 - A session has at most one live lease on a profile. A new id replaces that lease if nothing is running on it. Otherwise, the acquire with the new id gets `409`.
