@@ -736,6 +736,7 @@ stateDiagram-v2
 | **Minimum lease time** | How long a lease is safe once it's ready: 10 minutes by default. The minimum stops models from being loaded and unloaded again and again. |
 | **Lease idle time** | How long a lease can have nothing running before DEALER releases it: 15 minutes by default. |
 | **Handover** | Moving a lease from one session to another session of the same client. |
+| **Outage** | A time when DEALER can't connect to a DECK server. While it lasts, the server can't be reached. An answer with an error isn't an outage. DEALER works an outage out as it runs, and doesn't store it (D206). |
 | **Eviction** | Ending a lower-priority client's lease while that client is running something on it. |
 | **Eviction budget** | How often a session's leases can be evicted: twice an hour by default. |
 
@@ -845,6 +846,10 @@ If no profile could ever serve the request, DEALER refuses the request and says 
 - If both attempts crashed an engine or a worker, the same prompt is refused for 2 minutes by default. The refusal is `503` with `Retry-After`. A provider's error never counts against a prompt.
 - A `429`, or an error that's the request's own fault, isn't a failure.
 - A lease that DECK no longer has doesn't cost the client a failed request. The request is placed again, once.
+- An outage starts with the first call to the server that can't connect: a lease call, or a refresh of the server's profiles.
+- After a lease call that can't connect, DEALER waits before it asks that server for a lease again. The wait is 1 second at first. It doubles after each lease call that can't connect, up to 30 seconds. Until the wait ends, the server's profiles can't serve a request now, so the request goes to another candidate, or waits (D370).
+- Any answer to a lease call ends the outage, an error included. A refresh that the server answers ends it too, if a refresh failed during the outage, or once the wait has run out. So a queued request gets its lease within about a second of the server's return.
+- DEALER logs an outage once when it starts, and once when it ends.
 
 ## 8. Running DEALER
 
@@ -904,6 +909,7 @@ All of the values below are set in configuration:
 | Queue's time limit | 30 minutes |
 | Eviction budget | 2 an hour |
 | Heartbeats, and how long DECK waits without one | every 30 seconds, 15 minutes |
+| Wait before DEALER asks a server in an outage for a lease again | 1 second at first, doubling up to 30 seconds |
 | How long a prompt that crashed workers is refused | 2 minutes |
 | When a user becomes inactive | 14 days |
 
@@ -945,7 +951,7 @@ All of the values below are set in configuration:
 - When DEALER connects, it checks the server's type against its own record. Every call names DEALER's id for the server, and the server checks that id.
 - A server's type and provider never change. So a policy that names a server never starts to allow another provider. Another provider is a new server.
 - Disabling a server drains it. Requests that are running finish, and nothing new goes to the server.
-- An unreachable server gets no new requests. Its sessions are placed again on their next request.
+- A server in an outage gets no new requests. Its sessions are placed again on their next request.
 
 ### Profiles
 

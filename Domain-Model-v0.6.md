@@ -341,6 +341,7 @@ stateDiagram-v2
 | **Minimum lease time** | How long a lease is safe once it's ready, so that models aren't loaded and unloaded repeatedly. It's 10 minutes by default. |
 | **Lease idle time** | How long a lease can have nothing running before DEALER releases it. It's 15 minutes by default. |
 | **Handover** | One session taking over another session's lease. |
+| **Outage** | A time when DEALER can't connect to a DECK server. While it lasts, the server can't be reached. An answer with an error isn't an outage. DEALER works an outage out as it runs, and doesn't store it (D206). |
 
 ### Tables
 
@@ -420,6 +421,10 @@ The request that has waited longest goes first. A request keeps its place if its
 - A request is placed again only before its answer's first token, since what has been sent can't be taken back. After the first token, the tool gets an error in the stream. The error says whether and when to retry.
 - A `429` isn't a failure, and neither is an error that's the request's own fault.
 - A lease that DECK no longer has is placed again, once.
+- An outage starts with the first call to the server that can't connect: a lease call, or a refresh of the server's profiles.
+- After a lease call that can't connect, DEALER waits before it asks that server for a lease again. The wait is 1 second at first. It doubles after each lease call that can't connect, up to 30 seconds. Until the wait ends, the server's profiles can't serve a request now, so the request goes to another candidate, or waits (D370).
+- Any answer to a lease call ends the outage, an error included. A refresh that the server answers ends it too, if a refresh failed during the outage, or once the wait has run out. So a queued request gets its lease within about a second of the server's return.
+- DEALER logs an outage once when it starts, and once when it ends.
 
 ## 8. Running DEALER
 
@@ -451,6 +456,7 @@ All of these defaults are configuration settings:
 | Session idle time | 24 hours |
 | Queue's time limit | 30 minutes |
 | Heartbeats, and how long DECK waits without one | every 30 seconds, 15 minutes |
+| Wait before DEALER asks a server in an outage for a lease again | 1 second at first, doubling up to 30 seconds |
 
 ## 9. Servers, workers and leases
 
@@ -492,7 +498,7 @@ All of these defaults are configuration settings:
 - When DEALER connects, it checks the server's type against its own record. Every call names DEALER's id for the server, and the server checks that id. A server's type and provider never change.
 - The Mac doesn't yet have a way of its own to run models under DECK ([#205](https://github.com/StrGm-AI-Ltd/dealer-deck/issues/205), D400). Until it does, a LOCAL server may also have a provider and the provider's address. That setup is the OpenAI-compatible server in front of a model server on the operator's own machines, as in v0.5. Examples of such a model server are oMLX and the boards' llama.cpp.
 - A LOCAL server with a provider has profiles with a maximum concurrency too: how many requests the model server takes at once. #205 restores the rule that only the EXTERNAL server has a provider and its address (D396, D400).
-- An unreachable server gets no new requests. Its sessions are placed again on their next request.
+- A server in an outage gets no new requests. Its sessions are placed again on their next request.
 - A chat's answer is cut off if the chat sends nothing for its idle timeout, or if the chat runs past its cap. DECK's limits towards the upstream server are shorter than DEALER's limits towards DECK. So when something behind DECK fails, DECK reports the failure first. DEALER waits for a lease to be ready at least as long as a load may take on the LOCAL server (D406).
 
 ### Profiles
