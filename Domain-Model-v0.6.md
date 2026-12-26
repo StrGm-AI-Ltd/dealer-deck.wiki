@@ -59,7 +59,7 @@ v0.6 delivers 23 of the [144 user stories](https://github.com/StrGm-AI-Ltd/deale
 | EM11 | have an answer finish once it has started | I don't lose the answer halfway because someone else's work is more urgent |  |
 | EM17 | know that DEALER doesn't keep the text of my conversations | what I ask stays private |  |
 | EM20 | have a key that keeps everything I send inside, including side jobs and subagents | confidential work never reaches an outside provider | Subagents aren't recognised. They stay inside because they use the same key |
-| EM22 | see which model answered me, and whether it ran inside or outside | I can check that I worked safely | In each response's headers |
+| EM22 | see which model answered me, and whether it ran inside or outside | I can check that I worked safely | In each response's headers, or in a comment in the stream if the lease was decided after the headers went out |
 
 ### Coding agent
 
@@ -212,7 +212,7 @@ Confidential work must never reach Nebius. A request goes outside only if all th
 - DEALER sends a conversation outside only if DEALER knows the conversation's history. A session that is opened again under its old id keeps its inside-only mark. Two kinds of work stay inside:
   - a request without a session id;
   - any other new session whose first request already contains an answer.
-- Every response's headers say which model answered, and whether the model ran inside or outside. So the user can check what went outside.
+- Every response's headers say which model answered, and whether the model ran inside or outside. Sometimes the headers go out before DEALER knows the lease: for a request that waits, or for one that's placed again. Then a comment in the stream says the same, before the answer. The last such comment counts (D431). So the user can check what went outside.
 
 ## 4. Models
 
@@ -388,7 +388,7 @@ The profiles that can serve the request are its candidates, and DEALER works the
 3. A free lease on the cheapest candidate, by what DEALER estimates that the request would cost. Between candidates that are equally cheap, one that's already loaded comes first. The boards cost nothing, so they come first. An idle lease isn't free until it's released. So a request may go to Nebius before an idle lease is handed over (D323).
 4. A handover from another of the user's sessions.
 5. A lease that DECK makes room for. DECK makes the room by ending leases that DEALER allows it to end.
-6. Otherwise, the request waits in the queue. A time limit covers all its waiting, for a lease or for a lease's room. The time limit doesn't cover time spent loading. After the time limit, the request gets `503` with `Retry-After`. While a request waits, its tool hears nothing, so the tool's own timeout must be longer, as Pi's can be.
+6. Otherwise, the request waits in the queue. A time limit covers all its waiting, for a lease or for a lease's room. The time limit doesn't cover time spent loading. While a request waits, DEALER writes a comment to its tool every 5 seconds. A tool ignores it, as the standard for event streams says. Only a write shows DEALER that the tool has gone. DEALER then cancels the request (D431). After the time limit, the request gets `503` with `Retry-After`. If a comment has already gone out, the status has been sent. So the request gets an error in the stream instead, and the error says when to retry.
 
 ### Taking another session's lease
 
@@ -457,6 +457,7 @@ All of these defaults are configuration settings:
 | Queue's time limit | 30 minutes |
 | Heartbeats, and how long DECK waits without one | every 30 seconds, 15 minutes |
 | Wait before DEALER asks a server in an outage for a lease again | 1 second at first, doubling up to 30 seconds |
+| How long a stream may be silent before DEALER writes a comment | 5 seconds |
 
 ## 9. Servers, workers and leases
 

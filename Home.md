@@ -37,7 +37,7 @@ DECK's former repository is archived. Its issues were moved here.
   part of the domain model that the release needs.
 - **[Design](Design):** the full design document. It covers these topics:
   - the architecture;
-  - the decision record (D1–D430), with the reasoning for each decision;
+  - the decision record (D1–D431), with the reasoning for each decision;
   - prior art, and how this design differs from it;
   - the release plan;
   - a summary of the design review.
