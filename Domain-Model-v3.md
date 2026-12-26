@@ -546,7 +546,7 @@ Confidential work must never reach an outside LLM provider. Requests may pass th
 - After DEALER's database is restored from a backup, everything stays inside until an admin has checked the settings ([chapter 8](#8-running-dealer)).
 - When a policy is opened to an outside server, all the admins get an alert.
 - No policy undoes a lock. Locking someone stops their answers from outside within seconds.
-- Every response's headers say which model answered, and whether it ran inside or outside. Sometimes the headers go out before DEALER knows the lease: for a request that waits, or for one that's placed again. Then a comment in the stream says the same, before the answer. The last such comment counts (D431). A usage record says which server answered. So users see whether their work went outside, and auditors can list all the work that went outside.
+- Every response's headers say which model answered, and whether it ran inside or outside. Sometimes the headers go out before DEALER knows the lease: for a request that waits, or for one that's placed again. Then a comment in the stream says the same, before the answer. The last such comment counts (D431). Only DEALER writes such a comment: DEALER drops one that comes from a DECK server or a provider. A usage record says which server answered. So users see whether their work went outside, and auditors can list all the work that went outside.
 - As a safeguard, DEALER checks each request that is about to go outside. The check looks for passwords, customer data and words that the company chooses. If the request contains any of them, DEALER keeps the request inside. Also, before a policy is saved, DEALER shows who could then send work outside.
 
 ### Subagents
@@ -820,6 +820,7 @@ stateDiagram-v2
 | **Lease** | A session's use of one profile on one DECK server. DECK owns it ([chapter 9](#9-servers-workers-and-leases)). |
 | **Held lease** | DEALER's record of the lease that a session has, or has just asked DECK for. |
 | **Request** | A client's call to a model, from its arrival until its cost is known. |
+| **Placement** | The lease that a request runs on, named by its DECK server and its profile. A response names it in its headers, or in a comment in the stream (D431). |
 | **Candidate** | A profile that could serve a request. |
 | **Queue** | The sessions with a waiting request and no lease. |
 | **Dispatcher** | The copy of DEALER that hands out leases. |
@@ -881,7 +882,7 @@ While a server can't be reached, DEALER remembers its profiles. A waiting reques
    The cheapest candidate may be weak. So admins keep weak models out of a virtual model.
 4. A handover. A conversation that's been compacted may start a new session. A handover lets that conversation go on with its old lease. A handover also lets a subagent use its parent's lease while the parent waits for the subagent.
 5. A lease that DECK makes room for, by ending leases that DEALER allows DECK to end.
-6. Otherwise, the request waits in the queue. A time limit covers all its waiting, for a lease or for a lease's room. The time limit doesn't cover time spent loading. While a request waits, DEALER writes a comment to its tool every 5 seconds. A tool ignores it, as the standard for event streams says. Only a write shows DEALER that the tool has gone. DEALER then cancels the request (D431). When the time limit has passed, the request gets `503` with `Retry-After`. If a comment has already gone out, the status has been sent. So the request gets an error in the stream instead, and the error says when to retry.
+6. Otherwise, the request waits in the queue. A time limit covers all its waiting, for a lease or for a lease's room. The time limit doesn't cover time spent loading. While a request waits, DEALER writes a comment to its tool every 5 seconds. A tool ignores it, as the WHATWG HTML standard's rule for event streams says. Only a write shows DEALER that the tool has gone. DEALER then cancels the request (D431). When the time limit has passed, the request gets `503` with `Retry-After`. If a comment has already gone out, the status has been sent. So the request gets an error in the stream instead, and the error says when to retry.
 
 ### Whose lease it may take
 
