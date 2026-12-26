@@ -65,7 +65,7 @@ Each chapter has a section *Tables*, with a diagram of the chapter's own tables 
   - Among clients, only agents have names. An agent's name is unique among its owner's agents. Agents without an owner share one set of names.
   - People have a display name instead, and a display name doesn't have to be unique (D394).
   - The name of a policy that a user wrote is unique among that user's own policies.
-  - A profile's name is unique on its server.
+  - A profile's name is unique on its server. A DECK server's name and a profile's name use only letters, digits and `. _ : / -`. Each starts with a letter or a digit, and has at most 128 characters. So either can go into a header or a comment unchanged (D432).
 - **Versions:** everything that can be changed has a version. A change that is based on an old version is refused. Some changes happen as the system runs, and these changes don't raise the version. Examples of such changes are:
   - last-used times;
   - memberships from an identity provider;

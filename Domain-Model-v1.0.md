@@ -249,7 +249,7 @@ Each chapter has a section *Tables* with a diagram of the chapter's own tables. 
 ### What holds everywhere
 
 - **Ids:** an entity's id is a UUID v7, which the database makes. The one exception is a lease's id, which DEALER makes. A few tables have no id. For example, a personal limit has none, because its group and its client identify it. Everything refers to ids, so names can change.
-- **Names** are unique among the entities of one kind that aren't deleted, and the comparison ignores case. So a deleted entity's name can be used again. An agent's name is unique among its owner's agents. Users and agents without an owner share one set of names. A profile's name is unique on its server.
+- **Names** are unique among the entities of one kind that aren't deleted, and the comparison ignores case. So a deleted entity's name can be used again. An agent's name is unique among its owner's agents. Users and agents without an owner share one set of names. A profile's name is unique on its server. A DECK server's name and a profile's name use only letters, digits and `. _ : / -`. Each starts with a letter or a digit, and has at most 128 characters. So either can go into a header or a comment unchanged (D432).
 - **Versions:** whatever can be changed has a version. A change that's based on an old version is refused. Some things change as the system runs, and those changes don't raise the version. Examples are:
   - last-used times;
   - memberships from an identity provider;
